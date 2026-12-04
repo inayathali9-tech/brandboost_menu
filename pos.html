@@ -115,6 +115,13 @@ th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line
 th { color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; }
 
 #toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translate(-50%, 20px); opacity: 0; pointer-events: none; background: var(--ink); color: var(--bg); font-weight: 600; font-size: 0.92rem; padding: 11px 18px; border-radius: 999px; max-width: 90vw; text-align: center; transition: opacity 0.2s, transform 0.2s; z-index: 50; }
+.calls { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; }
+.callc { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; background: var(--saffron); color: var(--on-saffron); font-weight: 700; animation: callpulse 1s ease-in-out infinite; }
+.callc .w { flex: 1; min-width: 0; }
+.callc .w small { display: block; font-weight: 600; opacity: .8; }
+.callc button { font: inherit; font-weight: 800; min-height: 42px; padding: 0 16px; border-radius: 12px; border: 2px solid currentColor; background: transparent; color: inherit; cursor: pointer; }
+@keyframes callpulse { 50% { box-shadow: 0 0 0 7px rgba(244,163,0,.3); } }
+@media (prefers-reduced-motion: reduce) { .callc { animation: none; } }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
 #toast.bad { background: var(--bad); color: #fff; }
 @media (prefers-reduced-motion: reduce) { #toast { transition: none; } }
@@ -165,6 +172,7 @@ th { color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: u
     <section id="gate" class="card" style="margin-top:18px" hidden></section>
 
     <div id="work" hidden>
+      <div id="calls" class="calls" aria-live="assertive"></div>
       <div class="tabs" role="tablist">
         <button class="tabbtn" role="tab" id="tOrders" data-tab="orders" aria-selected="true">Orders<span class="badge" id="newCount" hidden>0</span></button>
         <button class="tabbtn" role="tab" id="tNew" data-tab="new" aria-selected="false">New order</button>
@@ -244,7 +252,7 @@ function esc(t) {
 
 var F = null, user = null, rest = null, items = [], orders = [];
 var ready = { r: false, i: false, o: false };
-var unsubs = [], firstOrders = true, soundOn = false, audio = null;
+var unsubs = [], firstOrders = true, soundOn = false, audio = null, calls = [], firstCalls = true;
 var posCat = "", posLines = {}, tab = "orders", denied = false;
 
 // ---------- helpers
@@ -304,7 +312,7 @@ function onUser(u) {
   $("login").hidden = !!u || false;
   $("app").hidden = !u;
   unsubs.forEach(function (f) { f(); }); unsubs = [];
-  ready = { r: false, i: false, o: false }; rest = null; items = []; orders = []; firstOrders = true; denied = false;
+  ready = { r: false, i: false, o: false }; rest = null; items = []; orders = []; calls = []; firstCalls = true; firstOrders = true; denied = false;
   // a customer's anonymous visit on this device is not a staff login
   if (u && !u.email) { $("login").hidden = false; $("app").hidden = true; return; }
   if (u && !HAS_R) { $("login").hidden = true; $("app").hidden = true; routeByEmail(F, u.email, "pos.html"); return; }
@@ -353,23 +361,52 @@ function subscribe() {
     firstOrders = false;
     orders = s.docs.map(function (d) { var o = d.data(); o.id = d.id; return o; });
     ready.o = true; denied = false;
-    if (fresh) { beep(); toast(fresh === 1 ? "New order!" : fresh + " new orders!"); }
+    if (fresh) { beep("order"); toast(fresh === 1 ? "New order!" : fresh + " new orders!"); }
     draw();
   }, function () { denied = true; ready.o = true; draw(); }));
+  // Call-waiter / ask-for-bill taps: only the open ones are listened to (a few reads per tap).
+  var cq = fs.query(fs.collection(F.db, "restaurants", RID, "calls"), fs.where("status", "==", "new"), fs.limit(30));
+  unsubs.push(fs.onSnapshot(cq, function (s) {
+    var fresh = 0;
+    if (!firstCalls) s.docChanges().forEach(function (c) { if (c.type === "added") fresh++; });
+    firstCalls = false;
+    calls = s.docs.map(function (d) { var o = d.data(); o.id = d.id; return o; });
+    drawCalls();
+    if (fresh) { beep("call"); toast("A table needs you!", true); }
+  }, function () {}));
 }
+function drawCalls() {
+  var el = $("calls");
+  el.innerHTML = calls.map(function (c) {
+    return '<div class="callc"><div class="w">' + esc(c.table || "Table") + ' needs ' + (c.kind === "bill" ? "the bill" : "a waiter") + '<small>Tap Done once you have helped them</small></div><button type="button" data-done="' + esc(c.id) + '">Done</button></div>';
+  }).join("");
+}
+$("calls").addEventListener("click", function (e) {
+  var b = e.target.closest("[data-done]");
+  if (!b || !F) return;
+  b.disabled = true;
+  F.fs.deleteDoc(F.fs.doc(F.db, "restaurants", RID, "calls", b.dataset.done)).catch(function () { b.disabled = false; toast("Could not clear. Try again.", true); });
+});
 
 // ---------- sound
-function beep() {
+function beep(kind) {
+  try { if (navigator.vibrate) navigator.vibrate(kind === "call" ? [300, 150, 300, 150, 300] : [400, 200, 400, 200, 400]); } catch (e) {}
   if (!soundOn || !audio) return;
   try {
-    [0, 0.22].forEach(function (t0, i) {
-      var o = audio.createOscillator(), g = audio.createGain();
-      o.type = "sine"; o.frequency.value = i ? 1175 : 880;
-      g.gain.setValueAtTime(0.0001, audio.currentTime + t0);
-      g.gain.exponentialRampToValueAtTime(0.35, audio.currentTime + t0 + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + t0 + 0.2);
+    if (audio.state === "suspended") audio.resume();
+    var t = audio.currentTime + 0.02;
+    // Orders: a bell-like two-tone chime repeated 4 times (about 3.4 s). Calls: a rising three-note ring repeated 3 times (about 3.3 s).
+    var notes = [];
+    if (kind === "call") { for (var r = 0; r < 3; r++) [660, 880, 1100].forEach(function (f, i) { notes.push([r * 1.15 + i * 0.25, f, 0.4]); }); }
+    else { for (var q = 0; q < 4; q++) { notes.push([q * 0.85, 880, 0.4]); notes.push([q * 0.85 + 0.22, 1175, 0.5]); } }
+    notes.forEach(function (n) {
+      var o = audio.createOscillator(), g = audio.createGain(), at = t + n[0];
+      o.type = "triangle"; o.frequency.value = n[1];
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime(0.9, at + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + n[2]);
       o.connect(g); g.connect(audio.destination);
-      o.start(audio.currentTime + t0); o.stop(audio.currentTime + t0 + 0.22);
+      o.start(at); o.stop(at + n[2] + 0.05);
     });
   } catch (e) {}
 }
@@ -379,7 +416,7 @@ $("soundBtn").addEventListener("click", function () {
   if (soundOn && audio && audio.state === "suspended") audio.resume();
   $("soundBtn").setAttribute("aria-pressed", String(soundOn));
   $("soundBtn").textContent = soundOn ? "Sound on" : "Sound off";
-  if (soundOn) beep();
+  if (soundOn) beep("order");
 });
 
 // ---------- drawing

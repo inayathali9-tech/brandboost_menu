@@ -131,6 +131,7 @@ dialog h2 { font-family: var(--font-display); font-weight: 800; font-size: 1.4re
       <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
         <button id="addCafe" class="btn primary" type="button">+ Add cafe</button>
         <button id="convAll" class="btn" type="button">Convert all cafes</button>
+        <button id="refreshViews" class="btn" type="button">Refresh views</button>
       </div>
       <p id="convInfo" class="muted" role="status" hidden></p>
       <div id="cafes" class="stack"></div>
@@ -187,6 +188,39 @@ dialog h2 { font-family: var(--font-display); font-weight: 800; font-size: 1.4re
     <div class="actions">
       <button id="cancelTier" class="btn ghost" type="button">Cancel</button>
       <button class="btn primary" type="submit">Save tier</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlgInv">
+  <form id="fInv" novalidate>
+    <h2 id="ivTitle">Invoice</h2>
+    <p class="muted">Fill in the details and open a clean invoice page. Press Print there, or save it as a PDF and send it on WhatsApp.</p>
+    <div><label for="ivNo">Invoice number</label><input id="ivNo" maxlength="20"></div>
+    <div><label for="ivTo">Bill to (owner or cafe name)</label><input id="ivTo" maxlength="60"></div>
+    <div><label for="ivD1">Item 1</label><input id="ivD1" maxlength="60"><input id="ivA1" type="number" min="0" inputmode="numeric" placeholder="Amount in rupees" style="margin-top:6px"></div>
+    <div><label for="ivD2">Item 2 (optional)</label><input id="ivD2" maxlength="60"><input id="ivA2" type="number" min="0" inputmode="numeric" placeholder="Amount in rupees" style="margin-top:6px"></div>
+    <div><label for="ivD3">Item 3 (optional)</label><input id="ivD3" maxlength="60"><input id="ivA3" type="number" min="0" inputmode="numeric" placeholder="Amount in rupees" style="margin-top:6px"></div>
+    <div><label for="ivDis">Discount in rupees (optional)</label><input id="ivDis" type="number" min="0" inputmode="numeric"></div>
+    <div><label for="ivSt">Status</label><select id="ivSt"><option value="due">Payment due</option><option value="cash">Paid in cash</option><option value="upi">Paid by UPI</option></select></div>
+    <p id="ivErr" class="err" role="alert" hidden></p>
+    <div class="actions"><button id="cancelInv" class="btn ghost" type="button">Close</button><button class="btn primary" type="submit">Open invoice</button></div>
+  </form>
+</dialog>
+
+<dialog id="dlgCodes">
+  <form id="fCodes" novalidate>
+    <h2 id="tcTitle">Table codes</h2>
+    <p class="muted">Every table gets its own 4-digit code, printed on its QR card. A customer must type the code of their table to place an order, so only people sitting at a table can order. Staff orders are not affected.</p>
+    <div class="opt"><input id="tcOn" type="checkbox"><label for="tcOn">Customers must enter the table code</label></div>
+    <div><label for="tcN">Number of tables</label><input id="tcN" type="number" min="1" max="99" inputmode="numeric"></div>
+    <div class="actions"><button id="tcNew" class="btn small" type="button">Make all codes new</button></div>
+    <div id="tcList" class="muted" role="status"></div>
+    <p class="muted">After you save, open "QR codes" for this cafe and print the cards again. The code is printed on every card. Cards printed before do not show it.</p>
+    <p id="tcErr" class="err" role="alert" hidden></p>
+    <div class="actions">
+      <button id="cancelCodes" class="btn ghost" type="button">Close</button>
+      <button class="btn primary" type="submit">Save</button>
     </div>
   </form>
 </dialog>
@@ -289,7 +323,7 @@ dialog h2 { font-family: var(--font-display); font-weight: 800; font-size: 1.4re
 <script type="module">
 import { start } from "./firebase-config.js";
 import { SAMPLE } from "./sample-menu.js";
-import { TIERS, PERIODS, priceOf, tierOf, subStatus, nextDue, addMonths, endOfDay, fmtDate, rupees, menuItems } from "./shared.js";
+import { UPI_ID, PAY_WHATSAPP, TIERS, PERIODS, priceOf, tierOf, subStatus, nextDue, addMonths, endOfDay, fmtDate, rupees, menuItems } from "./shared.js";
 
 var $ = function (id) { return document.getElementById(id); };
 function esc(t) {
@@ -379,9 +413,10 @@ function subscribe() {
     ownersOk = true; ready.o = true; draw();
   }, function () { ownersOk = false; ready.o = true; draw(); }));
   unsubs.push(fs.onSnapshot(fs.collection(db, "restaurants"), function (s) {
-    cafes = s.docs.map(function (d) { return { id: d.id, name: d.data().name || d.id, sub: d.data().sub || null, tier: tierOf(d.data()), review: ((d.data().links || {}).review) || "", chatbot: !!d.data().chatbot, games: d.data().games || null, sessionMins: d.data().sessionMins == null ? 120 : Number(d.data().sessionMins), cats: (d.data().categories || []).map(function (k) { return { id: k.id, name: k.name }; }) }; })
+    cafes = s.docs.map(function (d) { return { id: d.id, name: d.data().name || d.id, sub: d.data().sub || null, tier: tierOf(d.data()), review: ((d.data().links || {}).review) || "", wa: ((d.data().links || {}).whatsapp) || "", chatbot: !!d.data().chatbot, games: d.data().games || null, sessionMins: d.data().sessionMins == null ? 120 : Number(d.data().sessionMins), cats: (d.data().categories || []).map(function (k) { return { id: k.id, name: k.name }; }), tableCodes: !!d.data().tableCodes, tables: parseInt(d.data().tables, 10) || 0 }; })
       .sort(function (a, b) { return a.name.localeCompare(b.name); });
     ready.c = true; draw();
+    loadViews(cafes.map(function (c) { return c.id; }).filter(function (id) { return viewsById[id] === undefined; }));
   }, function (e) { toast(friendly(e), true); }));
 }
 
@@ -409,6 +444,7 @@ function draw() {
       '<p class="muted">Link name: <code>' + esc(c.id) + "</code></p>" +
       '<p class="owners">' + (list.length ? "<b>Owners:</b> " + list.map(esc).join(", ") : '<span class="err">No owners yet. Nobody can edit this menu.</span>') + "</p>" +
       '<p class="subline">' + subLine(c.sub, c.tier) + "</p>" +
+      '<p class="subline">' + viewsLine(c.id) + "</p>" +
       '<div class="btns">' +
         '<button class="btn small primary" type="button" data-act="paid" data-id="' + esc(c.id) + '">Mark paid</button>' +
         '<button class="btn small" type="button" data-act="tier" data-id="' + esc(c.id) + '">Change tier</button>' +
@@ -418,11 +454,14 @@ function draw() {
         '<a class="btn small" href="tables.html?r=' + encodeURIComponent(c.id) + '" target="_blank" rel="noopener">QR codes</a>' +
         '<button class="btn small" type="button" data-act="owners" data-id="' + esc(c.id) + '">Owners</button>' +
         '<button class="btn small" type="button" data-act="paste" data-id="' + esc(c.id) + '">Paste menu</button>' +
+        '<button class="btn small" type="button" data-act="codes" data-id="' + esc(c.id) + '">Table codes' + (c.tableCodes ? " (on)" : "") + "</button>" +
         '<button class="btn small" type="button" data-act="order" data-id="' + esc(c.id) + '">Category order</button>' +
         '<button class="btn small" type="button" data-act="pics" data-id="' + esc(c.id) + '">Category photos</button>' +
         '<button class="btn small" type="button" data-act="extras" data-id="' + esc(c.id) + '">Extras' + ((c.chatbot || (c.games && (c.games.catch || c.games.memory || c.games.spin))) ? " (on)" : "") + "</button>" +
         '<button class="btn small" type="button" data-act="review" data-id="' + esc(c.id) + '">' + (c.review ? "Review link" : "Add review link") + "</button>" +
         '<button class="btn small" type="button" data-act="copy" data-id="' + esc(c.id) + '">Copy menu link</button>' +
+        (c.sub ? '<button class="btn small" type="button" data-act="remind" data-id="' + esc(c.id) + '">Payment reminder</button>' : "") +
+        '<button class="btn small" type="button" data-act="invoice" data-id="' + esc(c.id) + '">Invoice</button>' +
       "</div></section>";
   }).join("") : '<p class="muted">No cafes yet. Tap Add cafe to create the first one.</p>';
 }
@@ -441,6 +480,12 @@ $("cafes").addEventListener("click", async function (e) {
     openTier(id);
   } else if (b.dataset.act === "paste") {
     openPaste(id);
+  } else if (b.dataset.act === "codes") {
+    openCodes(id);
+  } else if (b.dataset.act === "remind") {
+    remind(id);
+  } else if (b.dataset.act === "invoice") {
+    openInvoice(id);
   } else if (b.dataset.act === "order") {
     orderFor = id;
     var oc = cafes.filter(function (x) { return x.id === id; })[0] || { cats: [] };
@@ -552,6 +597,130 @@ $("fTier").addEventListener("submit", async function (e) {
 
 // ---------- owners
 var reviewFor = null, extrasFor = null, picsFor = null, orderFor = null, orderList = [];
+
+// ---------- page views: the menu page adds 1 per phone per day. Here we read one small document per cafe.
+var viewsById = {};
+function dayNum(ms) { var d = new Date(ms + 19800000); return d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate(); }
+async function loadViews(ids) {
+  if (!ids || !ids.length) return;
+  ids.forEach(function (id) { viewsById[id] = viewsById[id] === undefined ? null : viewsById[id]; });
+  await Promise.all(ids.map(function (id) {
+    return F.fs.getDoc(F.fs.doc(F.db, "restaurants", id, "stats", "views")).then(function (s) { viewsById[id] = s.exists() ? s.data() : {}; }, function () { viewsById[id] = false; });
+  }));
+  draw();
+}
+function viewsLine(id) {
+  var v = viewsById[id];
+  if (v === undefined || v === null) return '<span class="muted">Views: loading...</span>';
+  if (v === false) return '<span class="muted">Views: could not load</span>';
+  if (!v.total) return '<span class="muted">Views: none yet</span>';
+  var today = 0, week = 0;
+  for (var i = 0; i < 7; i++) { var n = Number(v["d" + dayNum(Date.now() - i * 86400000)]) || 0; week += n; if (i === 0) today = n; }
+  return "<b>Views:</b> " + today + " today · " + week + " in the last 7 days · " + v.total + " in total";
+}
+$("refreshViews").addEventListener("click", function () {
+  var ids = cafes.map(function (c) { return c.id; });
+  ids.forEach(function (id) { viewsById[id] = null; }); draw();
+  loadViews(ids);
+});
+
+// ---------- table codes (one private document per cafe; only staff can read it)
+var codesFor = null, codesMap = {};
+function newCode(used) { for (;;) { var a = new Uint32Array(1); crypto.getRandomValues(a); var c = String(1000 + a[0] % 9000); if (!used[c]) return c; } }
+function makeCodes(n, keep) {
+  var out = {}, used = {}, i, k;
+  for (i = 1; i <= n; i++) { k = "Table " + i; if (keep && keep[k] && !used[keep[k]]) { out[k] = keep[k]; used[keep[k]] = 1; } }
+  for (i = 1; i <= n; i++) { k = "Table " + i; if (!out[k]) { out[k] = newCode(used); used[out[k]] = 1; } }
+  return out;
+}
+function tcCount() { return Math.max(1, Math.min(99, parseInt($("tcN").value, 10) || 1)); }
+function drawCodes() {
+  var keys = Object.keys(codesMap).sort(function (a, b) { return parseInt(a.slice(6), 10) - parseInt(b.slice(6), 10); });
+  $("tcList").innerHTML = keys.length ? keys.map(function (k) { return '<span style="display:inline-block;margin:3px 10px 3px 0;white-space:nowrap">' + esc(k) + ' <b style="font-size:1.05rem;letter-spacing:.08em">' + esc(codesMap[k]) + "</b></span>"; }).join("") : "No codes yet. Tap Save to make them.";
+}
+// ---------- payment reminder (opens WhatsApp with a ready message) and invoice (a printable page). Nothing is stored or read online.
+function remind(id) {
+  var c = cafes.filter(function (x) { return x.id === id; })[0];
+  if (!c || !c.sub) return;
+  var due = c.sub.paidUntil, late = due < Date.now(), amt = priceOf(c.tier, c.sub.plan);
+  var msg = "Hello, this is a friendly reminder from Brand Boost Studio. The " + (c.tier === "premium" ? "Premium" : "Standard") + " digital menu plan for " + c.name + " (" + rupees(amt) + ") " + (late ? "was due on " : "is due on ") + fmtDate(due) + ". " +
+    "You can pay by UPI to " + UPI_ID + " or in cash. Please send a screenshot once paid. Thank you!";
+  var d = String(c.wa || "").replace(/\D/g, ""); if (d.length === 10) d = "91" + d;
+  window.open("https://wa.me/" + (d.length >= 11 && d.length <= 15 ? d : "") + "?text=" + encodeURIComponent(msg), "_blank", "noopener");
+  if (!(d.length >= 11)) toast("No WhatsApp number saved for this cafe. Pick the contact in WhatsApp.");
+}
+var invFor = "";
+function nextInvNo() {
+  var d = new Date(), k = "invseq", n = 1;
+  try { n = (+localStorage.getItem(k) || 0) + 1; } catch (e) {}
+  return "BBS-" + d.getFullYear() + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(n).padStart(3, "0");
+}
+function openInvoice(id) {
+  var c = cafes.filter(function (x) { return x.id === id; })[0]; if (!c) return;
+  invFor = id; $("ivTitle").textContent = "Invoice for " + c.name; $("ivErr").hidden = true;
+  $("ivNo").value = nextInvNo(); $("ivTo").value = c.name;
+  var amt = c.sub ? priceOf(c.tier, c.sub.plan) : priceOf(c.tier, "monthly"), plan = c.sub && c.sub.plan === "yearly" ? "yearly" : "monthly";
+  $("ivD1").value = (c.tier === "premium" ? "Premium" : "Standard") + " QR menu, " + plan + " plan"; $("ivA1").value = amt;
+  ["2", "3"].forEach(function (n) { $("ivD" + n).value = ""; $("ivA" + n).value = ""; });
+  $("ivDis").value = ""; $("ivSt").value = "due"; $("dlgInv").showModal();
+}
+$("cancelInv").addEventListener("click", function () { $("dlgInv").close(); });
+$("fInv").addEventListener("submit", function (e) {
+  e.preventDefault();
+  var rows = [1, 2, 3].map(function (n) { return { d: $("ivD" + n).value.trim(), a: Number($("ivA" + n).value) || 0 }; }).filter(function (r) { return r.d && r.a > 0; });
+  if (!rows.length) { $("ivErr").textContent = "Add at least one item with an amount."; $("ivErr").hidden = false; return; }
+  var sub = rows.reduce(function (t, r) { return t + r.a; }, 0), dis = Math.min(sub, Number($("ivDis").value) || 0), total = sub - dis, st = $("ivSt").value;
+  try { localStorage.setItem("invseq", String((+localStorage.getItem("invseq") || 0) + 1)); } catch (x) {}
+  var H = function (t) { return String(t).replace(/[&<>"']/g, function (ch) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]; }); };
+  var stamp = st === "due" ? "" : '<div class="stamp">PAID' + (st === "cash" ? " · CASH" : " · UPI") + "</div>";
+  var html = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Invoice ' + H($("ivNo").value) + '</title><style>' +
+    'body{font:15px/1.5 system-ui,sans-serif;color:#1d1d1f;max-width:720px;margin:0 auto;padding:28px 20px}h1{margin:0;font-size:26px}.muted{color:#666}.top{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;border-bottom:3px solid #1d1d1f;padding-bottom:14px}' +
+    'table{width:100%;border-collapse:collapse;margin-top:22px}th,td{text-align:left;padding:10px 8px;border-bottom:1px solid #ddd}th:last-child,td:last-child{text-align:right}.tot td{font-weight:700;font-size:17px;border-bottom:0}' +
+    '.stamp{display:inline-block;margin-top:18px;border:3px solid #1f8a3b;color:#1f8a3b;font-weight:800;font-size:22px;padding:4px 14px;border-radius:8px;transform:rotate(-4deg)}.pay{margin-top:22px;padding:12px 14px;background:#f4f4f4;border-radius:10px}' +
+    'button{font:inherit;font-weight:700;padding:10px 20px;border-radius:10px;border:0;background:#1d1d1f;color:#fff;cursor:pointer;margin-top:22px}@media print{button{display:none}body{padding:0}}</style></head><body>' +
+    '<div class="top"><div><h1>Brand Boost Studio</h1><div class="muted">Digital QR menus · Hyderabad<br>WhatsApp 80193 14110</div></div><div style="text-align:right"><b>INVOICE</b><br>' + H($("ivNo").value) + '<br><span class="muted">' + H(fmtDate(Date.now())) + '</span></div></div>' +
+    '<p><span class="muted">Bill to</span><br><b>' + H($("ivTo").value) + '</b></p>' +
+    '<table><thead><tr><th>Description</th><th>Amount</th></tr></thead><tbody>' + rows.map(function (r) { return "<tr><td>" + H(r.d) + "</td><td>" + H(rupees(r.a)) + "</td></tr>"; }).join("") +
+    (dis ? '<tr><td>Discount</td><td>- ' + H(rupees(dis)) + "</td></tr>" : "") + '<tr class="tot"><td>Total</td><td>' + H(rupees(total)) + "</td></tr></tbody></table>" + stamp +
+    (st === "due" ? '<div class="pay"><b>How to pay</b><br>UPI: ' + H(UPI_ID) + '<br>Or pay in cash. Please share the payment screenshot on WhatsApp 80193 14110.</div>' : '<p class="muted">Thank you for your payment.</p>') +
+    '<button onclick="window.print()">Print / Save as PDF</button></body></html>';
+  var w = window.open("", "_blank");
+  if (!w) { $("ivErr").textContent = "Your browser blocked the invoice page. Allow pop-ups for this site and try again."; $("ivErr").hidden = false; return; }
+  w.document.open(); w.document.write(html); w.document.close();
+  $("dlgInv").close();
+});
+
+async function openCodes(id) {
+  codesFor = id;
+  var c = cafes.filter(function (x) { return x.id === id; })[0] || {};
+  $("tcTitle").textContent = "Table codes for " + (c.name || id);
+  $("tcOn").checked = !!c.tableCodes; $("tcN").value = c.tables || 10; $("tcErr").hidden = true;
+  codesMap = {}; $("tcList").textContent = "Loading..."; $("dlgCodes").showModal();
+  try {
+    var s = await F.fs.getDoc(F.fs.doc(F.db, "restaurants", id, "private", "codes"));
+    codesMap = s.exists() && s.data().codes ? Object.assign({}, s.data().codes) : {};
+    if (!c.tables && Object.keys(codesMap).length) $("tcN").value = Object.keys(codesMap).length;
+    codesMap = makeCodes(tcCount(), codesMap);
+    drawCodes();
+  } catch (x) { $("tcList").textContent = ""; formErr("tcErr", friendly(x)); }
+}
+$("tcN").addEventListener("input", function () { codesMap = makeCodes(tcCount(), codesMap); drawCodes(); });
+$("tcNew").addEventListener("click", function () {
+  if (!window.confirm("Make all codes new? The codes already printed on the cards will stop working until you print the cards again.")) return;
+  codesMap = makeCodes(tcCount(), null); drawCodes();
+});
+$("cancelCodes").addEventListener("click", function () { $("dlgCodes").close(); });
+$("fCodes").addEventListener("submit", async function (e) {
+  e.preventDefault();
+  var n = tcCount(), fs = F.fs;
+  codesMap = makeCodes(n, codesMap);
+  try {
+    // codes first, then the switch, so the switch is never on without codes
+    await fs.setDoc(fs.doc(F.db, "restaurants", codesFor, "private", "codes"), { codes: codesMap, updatedAt: fs.serverTimestamp() });
+    await fs.updateDoc(fs.doc(F.db, "restaurants", codesFor), { tableCodes: $("tcOn").checked, tables: n });
+    toast($("tcOn").checked ? "Table codes saved and switched on" : "Table codes saved (switched off)"); $("dlgCodes").close();
+  } catch (x) { formErr("tcErr", friendly(x)); }
+});
 function drawOrder() {
   $("orRows").innerHTML = orderList.length ? orderList.map(function (k, i) {
     return '<div class="opt" style="margin-block:6px"><input type="number" inputmode="numeric" min="1" max="' + orderList.length + '" value="' + (i + 1) + '" data-oi="' + i + '" aria-label="Position of ' + esc(k.name) + '" style="width:72px;flex:none;text-align:center;font-weight:700"><label style="flex:1">' + esc(k.name) + '</label></div>';
