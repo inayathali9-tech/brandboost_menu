@@ -284,6 +284,12 @@ footer { padding-block: 8px 28px; color: var(--muted); font-size: 0.82rem; }
         </div>
       </section>
 
+      <section class="card" id="fbCard" hidden>
+        <h2 class="sec-title">Customer feedback</h2>
+        <p class="muted">Private comments from customers who gave 1 to 3 stars. Customers who gave 4 or 5 stars were sent to your Google review page. Tap the button to load the latest 30 (it uses a few reads, so it only loads when you ask).</p>
+        <button id="fbLoad" class="btn" type="button" style="align-self:flex-start">Show feedback</button>
+        <div id="fbList" class="stack"></div>
+      </section>
       <section class="card" id="premCard">
         <div id="upgrade" class="stack" hidden>
           <h2 class="sec-title">Upgrade to Premium</h2>
@@ -566,6 +572,24 @@ function draw() {
 
 // ---------- plan status and payment
 function days(n) { return n + (n === 1 ? " day" : " days"); }
+$("fbLoad").addEventListener("click", async function () {
+  var fs = F.fs, box = $("fbList"); $("fbLoad").disabled = true; box.textContent = "Loading...";
+  try {
+    var q = fs.query(fs.collection(F.db, "restaurants", RID, "feedback"), fs.orderBy("createdAt", "desc"), fs.limit(30));
+    var snap = await fs.getDocs(q);
+    if (!snap.docs.length) { box.innerHTML = '<p class="muted">No feedback yet.</p>'; }
+    else box.innerHTML = snap.docs.map(function (d) {
+      var o = d.data(), when = o.createdAt && o.createdAt.toMillis ? fmtDate(o.createdAt.toMillis()) : "";
+      return '<div class="card" style="padding:12px"><b>' + "★".repeat(o.stars || 0) + "☆".repeat(5 - (o.stars || 0)) + "</b> <span class=\"muted\">" + esc(o.table || "") + " · " + esc(when) + "</span><p style=\"margin:6px 0 8px\">" + (esc(o.text) || '<span class="muted">(no comment)</span>') + '</p><button class="btn small" type="button" data-fbdel="' + esc(d.id) + '">Delete</button></div>';
+    }).join("");
+  } catch (e) { box.innerHTML = '<p class="err">Could not load feedback.</p>'; }
+  $("fbLoad").disabled = false; $("fbLoad").textContent = "Refresh feedback";
+});
+$("fbList").addEventListener("click", function (e) {
+  var b = e.target.closest("[data-fbdel]"); if (!b) return;
+  b.disabled = true;
+  F.fs.deleteDoc(F.fs.doc(F.db, "restaurants", RID, "feedback", b.dataset.fbdel)).then(function () { b.closest(".card").remove(); }).catch(function () { b.disabled = false; toast("Could not delete", true); });
+});
 function drawSub(st) {
   var b = $("subBanner"), card = $("subCard");
   var pill, line, bannerText = "", bannerCls = "";
@@ -684,6 +708,7 @@ $("logoRm").addEventListener("click", function () { run(F.fs.updateDoc(rRef(), {
 var premDirty = false, slides = [];
 function drawPrem() {
   var prem = isPremium(restaurant);
+  $("fbCard").hidden = !prem;
   $("upgrade").hidden = prem;
   $("premSet").hidden = !prem;
   $("posLink").hidden = !prem;
