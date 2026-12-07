@@ -240,6 +240,7 @@ footer { padding-block: 8px 28px; color: var(--muted); font-size: 0.82rem; }
     <div class="wrap">
       <span class="ttl">Menu Panel</span>
       <a class="btn small" id="viewLink" href="index.html" target="_blank" rel="noopener">View menu</a>
+      <button class="btn small" id="proBtn" type="button" hidden>Pro</button>
       <a class="btn small" id="posLink" href="pos.html" target="_blank" rel="noopener" hidden>Orders</a>
       <button id="signOut" class="btn small" type="button">Log out</button>
       <span class="who" id="who"></span>
@@ -281,6 +282,33 @@ footer { padding-block: 8px 28px; color: var(--muted); font-size: 0.82rem; }
             <input id="logoFile" type="file" accept="image/*" hidden>
             <button id="logoRm" class="btn small ghost" type="button">Remove logo</button>
           </div>
+        </div>
+      </section>
+
+      <section class="card" id="proCard" hidden>
+        <div id="proPitch" class="stack" hidden>
+          <h2 class="sec-title">Brand Boost Pro</h2>
+          <p class="muted" id="proPrice"></p>
+          <ul class="feat" id="proList"></ul>
+          <a id="proWa" class="btn primary" target="_blank" rel="noopener" style="align-self:flex-start">Ask for Pro on WhatsApp</a>
+        </div>
+        <div id="proOn" class="stack" hidden>
+          <h2 class="sec-title">Staff logins <span class="muted" style="font-size:.8rem;font-weight:500" id="proUntil"></span></h2>
+          <p class="muted">Give each person their own passcode. They open the Orders page, type it, and get the screen for their role. You can remove a person at any time and their phone is cut off at once.</p>
+          <ul class="feat" style="list-style:none;padding:0">
+            <li><b>Manager</b>: orders, paid and cancel, sold-out, prices, feedback.</li>
+            <li><b>Waiter</b>: orders for their own tables, bell calls, paid and cancel.</li>
+            <li><b>Kitchen</b>: sees what to cook (no prices). Preparing and Ready only.</li>
+          </ul>
+          <div id="stList" class="stack"></div>
+          <form id="stForm" class="stack" novalidate>
+            <div><label for="stName">Name</label><input id="stName" maxlength="30" autocomplete="off"></div>
+            <div><label for="stRole">Role</label><select id="stRole"><option value="waiter">Waiter</option><option value="kitchen">Kitchen</option><option value="manager">Manager</option></select></div>
+            <div id="stTblBox"><label for="stTables">Tables (waiter only, optional)</label><input id="stTables" maxlength="40" placeholder="For example 1-6, 9. Empty means all tables" autocomplete="off"></div>
+            <div><label for="stPass">Passcode (6 to 12 letters or digits)</label><input id="stPass" maxlength="12" autocomplete="off" autocapitalize="characters"></div>
+            <p id="stErr" class="err" role="alert" hidden></p>
+            <button class="btn primary" type="submit" style="align-self:flex-start">Add person</button>
+          </form>
         </div>
       </section>
 
@@ -411,7 +439,7 @@ footer { padding-block: 8px 28px; color: var(--muted); font-size: 0.82rem; }
 
 <script type="module">
 import { RID, start, HAS_R, routeByEmail } from "./firebase-config.js";
-import { TIERS, tierOf, isPremium, PREMIUM_FEATURES, GRACE_DAYS, UPI_ID, PAY_WHATSAPP, DEFAULT_THEME, PRESETS, validTheme, applyTheme, contrast, subStatus, fmtDate, shrinkPhoto, safeImg, menuItems } from "./shared.js";
+import { PRO, PRO_FEATURES, proStatus, TIERS, tierOf, isPremium, PREMIUM_FEATURES, GRACE_DAYS, UPI_ID, PAY_WHATSAPP, DEFAULT_THEME, PRESETS, validTheme, applyTheme, contrast, subStatus, fmtDate, shrinkPhoto, safeImg, menuItems } from "./shared.js";
 
 var $ = function (id) { return document.getElementById(id); };
 function esc(t) {
@@ -590,6 +618,65 @@ $("fbList").addEventListener("click", function (e) {
   b.disabled = true;
   F.fs.deleteDoc(F.fs.doc(F.db, "restaurants", RID, "feedback", b.dataset.fbdel)).then(function () { b.closest(".card").remove(); }).catch(function () { b.disabled = false; toast("Could not delete", true); });
 });
+// ---------- Pro bundle: banner for owners without it, staff logins for owners with it
+var proTried = false, staffDocs = [];
+function drawPro(prem) {
+  var ps = proStatus(restaurant);
+  $("proBtn").hidden = !prem;
+  $("proCard").hidden = !prem;
+  if (!prem) return;
+  $("proPitch").hidden = ps.on; $("proOn").hidden = !ps.on;
+  if (!ps.on) {
+    $("proPrice").textContent = "Everything you need to run a busy cafe, for ₹" + PRO.monthly + " a month or ₹" + PRO.yearly.toLocaleString("en-IN") + " a year (you save ₹" + (PRO.monthly * 12 - PRO.yearly) + "). Pro works with your Premium plan." + (ps.state === "off" ? " Your Pro ended on " + fmtDate(ps.due) + "." : "");
+    $("proList").innerHTML = PRO_FEATURES.map(function (f) { return "<li>" + esc(f) + "</li>"; }).join("");
+    $("proWa").href = "https://wa.me/" + PAY_WHATSAPP + "?text=" + encodeURIComponent("Hi Brand Boost Studio, I would like Pro for " + (restaurant.name || RID) + " (" + RID + ").");
+    return;
+  }
+  $("proUntil").textContent = "Pro until " + fmtDate(ps.due);
+  if (!proTried) { proTried = true; loadStaff(); }
+}
+$("proBtn").addEventListener("click", function () { $("proCard").scrollIntoView({ behavior: "smooth", block: "start" }); });
+async function loadStaff() {
+  try {
+    var snap = await F.fs.getDocs(F.fs.collection(F.db, "restaurants", RID, "staff"));
+    staffDocs = snap.docs.map(function (d) { var o = d.data(); o.id = d.id; return o; });
+  } catch (e) { staffDocs = []; }
+  drawStaff();
+}
+var ROLE_NAME = { manager: "Manager", waiter: "Waiter", kitchen: "Kitchen" };
+function drawStaff() {
+  $("stList").innerHTML = staffDocs.length ? staffDocs.map(function (p) {
+    return '<div class="card" style="padding:10px 12px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div style="flex:1;min-width:150px"><b>' + esc(p.name) + '</b> <span class="muted">' + esc(ROLE_NAME[p.role] || p.role) + (p.tables ? " · Tables " + esc(p.tables) : "") + '</span><br>Passcode <b style="letter-spacing:.08em">' + esc(p.id) + '</b></div><button class="btn small danger" type="button" data-stdel="' + esc(p.id) + '">Remove</button></div>';
+  }).join("") : '<p class="muted">No staff yet.</p>';
+}
+function newPass() {
+  var c = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789", o = "", a = new Uint32Array(8);
+  crypto.getRandomValues(a); for (var i = 0; i < 8; i++) o += c[a[i] % c.length]; return o;
+}
+function drawStForm() { $("stTblBox").hidden = $("stRole").value !== "waiter"; if (!$("stPass").value) $("stPass").value = newPass(); }
+$("stRole").addEventListener("change", drawStForm);
+$("proBtn").addEventListener("click", drawStForm);
+$("stForm").addEventListener("submit", async function (e) {
+  e.preventDefault();
+  var err = $("stErr"), name = $("stName").value.trim(), pass = $("stPass").value.trim().toUpperCase(), role = $("stRole").value, tables = role === "waiter" ? $("stTables").value.trim() : "";
+  var bad = !name ? "Type the person's name." : staffDocs.length >= 10 ? "You can add up to 10 people." : !/^[A-Z0-9]{6,12}$/.test(pass) ? "The passcode needs 6 to 12 letters or digits." : tables && !/^[0-9 ,-]+$/.test(tables) ? "Tables can only have numbers, commas and dashes, like 1-6, 9." : "";
+  if (bad) { err.textContent = bad; err.hidden = false; return; }
+  err.hidden = true;
+  var ref = F.fs.doc(F.db, "restaurants", RID, "staff", pass);
+  try {
+    var ex = await F.fs.getDoc(ref);
+    if (ex.exists()) { err.textContent = "That passcode is already used. Tap the passcode box and type another."; err.hidden = false; return; }
+  } catch (x) {}
+  if (await run(F.fs.setDoc(ref, { name: name, role: role, tables: tables, createdAt: F.fs.serverTimestamp() }), "Added " + name)) {
+    $("stName").value = ""; $("stTables").value = ""; $("stPass").value = newPass(); proTried = false; loadStaff();
+  }
+});
+$("stList").addEventListener("click", async function (e) {
+  var b = e.target.closest("[data-stdel]"); if (!b) return;
+  if (!confirm("Remove this person? Their phone is logged out at once.")) return;
+  if (await run(F.fs.deleteDoc(F.fs.doc(F.db, "restaurants", RID, "staff", b.dataset.stdel)), "Removed")) { staffDocs = staffDocs.filter(function (p) { return p.id !== b.dataset.stdel; }); drawStaff(); }
+});
+
 function drawSub(st) {
   var b = $("subBanner"), card = $("subCard");
   var pill, line, bannerText = "", bannerCls = "";
@@ -709,6 +796,7 @@ var premDirty = false, slides = [];
 function drawPrem() {
   var prem = isPremium(restaurant);
   $("fbCard").hidden = !prem;
+  drawPro(prem);
   $("upgrade").hidden = prem;
   $("premSet").hidden = !prem;
   $("posLink").hidden = !prem;
