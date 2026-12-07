@@ -491,6 +491,10 @@ body.cartOn footer .wrap { padding-bottom: 150px; }
 @media (prefers-reduced-motion: no-preference) {
   .tab, .lnk { transition: background-color 0.15s, border-color 0.15s; }
 }
+.sugg { margin: 10px 0 4px; padding: 10px 12px; border-radius: 14px; background: color-mix(in srgb, var(--saffron) 14%, var(--surface)); border: 1.5px dashed var(--line); }
+.sugg b { display: block; font-size: .85rem; margin-bottom: 6px; }
+.sugg div { display: flex; gap: 8px; flex-wrap: wrap; }
+.sgb { font: inherit; font-weight: 700; font-size: .85rem; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1.5px solid var(--saffron); background: var(--surface); color: var(--ink); cursor: pointer; }
 </style>
 </head>
 <body>
@@ -588,7 +592,7 @@ body.cartOn footer .wrap { padding-bottom: 150px; }
 <script type="module">
 import { RID, start } from "./firebase-config.js";
 import { openChat, openGames } from "./extras.js";
-import { PAY_WHATSAPP, applyTheme, subStatus, rupees, isPremium, safeImg, normPhone, cleanTable, orderCode, lineTotal, stampState } from "./shared.js";
+import { PAY_WHATSAPP, proStatus, applyTheme, subStatus, rupees, isPremium, safeImg, normPhone, cleanTable, orderCode, lineTotal, stampState } from "./shared.js";
 
 var ART = {
   mandi: '<svg viewBox="0 0 96 96" aria-hidden="true"><ellipse cx="48" cy="64" rx="42" ry="15" fill="#fff" fill-opacity="0.92"/><ellipse cx="48" cy="61" rx="33" ry="10" fill="#F2D9A0"/><path d="M20 60c4-26 52-26 56 0z" fill="#F3D48A"/><path d="M29 55c3-16 35-16 38 0z" fill="#F9E8B9"/><ellipse cx="38" cy="40" rx="12" ry="7.5" fill="#8A3F14" transform="rotate(-22 38 40)"/><ellipse cx="59" cy="38" rx="11" ry="7" fill="#A64F1B" transform="rotate(16 59 38)"/><ellipse cx="38" cy="38" rx="6" ry="2.5" fill="#C9743A" transform="rotate(-22 38 38)"/><circle cx="30" cy="57" r="2.2" fill="#2E7D32"/><circle cx="66" cy="56" r="2.2" fill="#2E7D32"/><circle cx="48" cy="50" r="2.4" fill="#D32F2F"/><circle cx="54" cy="53" r="1.8" fill="#7B3F12"/></svg>',
@@ -924,6 +928,24 @@ $("dlg").addEventListener("submit", function (e) {
 $("cartBar").addEventListener("click", function () { openSheet("cart"); drawCartSheet(); });
 $("ordPill").addEventListener("click", function () { if (myOrder) { openSheet("status"); drawStatusSheet(); } });
 
+// Pro: "goes well with" suggestions chosen by the owner for the dishes in the cart
+function suggestHTML(keys) {
+  if (!D || !D.pro || !ordersOn()) return "";
+  var inCart = {}, out = [];
+  keys.forEach(function (k) { inCart[k.split("|")[0]] = 1; });
+  keys.forEach(function (k) {
+    var it = itemById(k.split("|")[0]);
+    (it && it.pair || []).forEach(function (pid) {
+      var q = itemById(pid);
+      if (q && !q.sold && q.p && q.p[0] && !inCart[pid] && !out.some(function (x) { return x.id === pid; })) out.push(q);
+    });
+  });
+  out = out.slice(0, 3);
+  if (!out.length) return "";
+  return '<div class="sugg"><b>Goes well with your order</b><div>' + out.map(function (q) {
+    return '<button type="button" class="sgb" data-inc="' + esc(q.id) + '|0">+ ' + esc(q.n) + " · " + rupees(q.p[0].v) + "</button>";
+  }).join("") + "</div></div>";
+}
 function drawCartSheet() {
   var keepCode = $("ccd") ? $("ccd").value : (sload("tc:" + RID + ":" + TABLE) || "");
   var keys = Object.keys(cart), keepPhone = $("cph") ? $("cph").value : (load("ph:" + RID) || ""), keepName = $("cnm") ? $("cnm").value : ($("wnm") ? $("wnm").value : (load("nm:" + RID) || "")), keepNote = $("cnt") ? $("cnt").value : ($("wnt") ? $("wnt").value : "");
@@ -939,7 +961,7 @@ function drawCartSheet() {
       return '<div class="ln" style="--i:' + ix + '"><div class="nm"><b>' + esc(l.n) + "</b><small>" + (l.l ? esc(l.l) + " · " : "") + rupees(l.v) + '</small></div>' +
         '<span class="step"><button type="button" data-dec="' + esc(k) + '" aria-label="Remove one">−</button><b>' + l.q + '</b><button type="button" data-inc="' + esc(k) + '" aria-label="Add one more">+</button></span>' +
         '<span class="amt">' + rupees(l.q * l.v) + "</span></div>";
-    }).join("") + "</div>" +
+    }).join("") + "</div>" + suggestHTML(keys) +
     '<div class="tot"><span>Total</span><span>' + rupees(cartTotal()) + "</span></div>" +
     (waMode() ? '<form id="wform" class="fld" novalidate style="display:flex;flex-direction:column;gap:12px">' +
       '<div><label for="wtb">Table number (optional)</label><input id="wtb" maxlength="12" autocomplete="off" value="' + esc(TABLE || sload("tbl:" + RID) || "") + '"></div>' +
@@ -950,6 +972,7 @@ function drawCartSheet() {
       (D.tableCodes ? '<div><label for="ccd">Table code</label><input id="ccd" inputmode="numeric" maxlength="4" autocomplete="off" value="' + esc(keepCode) + '"><p class="hint">The 4-digit code printed on your table card.</p></div>' : "") +
       '<div><label for="cph">Mobile number</label><input id="cph" inputmode="tel" maxlength="14" autocomplete="tel" value="' + esc(keepPhone) + '"><p class="hint">Our staff confirm this number when you pay' + (loyaltyOn() ? ", and your loyalty stamp is added to it" : "") + ".</p></div>" +
       '<div><label for="cnm">Name (optional)</label><input id="cnm" maxlength="40" autocomplete="given-name" value="' + esc(keepName) + '"></div>' +
+      (D.pro ? '<label style="display:flex;gap:10px;align-items:flex-start;font-weight:500"><input id="cof" type="checkbox" style="width:22px;height:22px;flex:none;margin-top:2px"' + (load("of:" + RID) === "1" ? " checked" : "") + '><span>Send me offers on WhatsApp now and then (optional)</span></label>' : "") +
       '<div><label for="cnt">Note for the kitchen (optional)</label><textarea id="cnt" maxlength="200" rows="2">' + esc(keepNote) + "</textarea></div>" +
       '<p class="err" id="oerr" role="alert" hidden></p>' +
       '<button class="btn primary" id="oplace" type="submit" style="min-height:52px;font-size:1.05rem">Place order · ' + rupees(cartTotal()) + "</button>" +
@@ -994,6 +1017,7 @@ async function placeOrder() {
     var fs = F.fs, ref = fs.doc(fs.collection(F.db, "restaurants", RID, "orders"));
     var data = { uid: F.auth.currentUser.uid, table: TABLE, name: $("cnm").value.trim().slice(0, 40), phone: phone, note: $("cnt").value.trim().slice(0, 200), items: lines, total: total, status: "new", source: "customer", paid: false, stamped: false, createdAt: fs.serverTimestamp() };
     if (D.tableCodes) data.code = code;
+    if (D.pro && $("cof") && $("cof").checked) { data.offers = true; store("of:" + RID, "1"); } else if ($("cof")) store("of:" + RID, "0");
     await Promise.race([fs.setDoc(ref, data), new Promise(function (_, rej) { setTimeout(function () { rej({ code: "unavailable" }); }, 15000); })]);
     store("ph:" + RID, phone); store("nm:" + RID, data.name);
     if (D.tableCodes) sstore("tc:" + RID + ":" + TABLE, code);
@@ -1317,7 +1341,7 @@ async function resumeOrder() {
       items: list,
       links: rd.links, theme: rd.theme || null, sub: rd.sub || null,
       tier: rd.tier || "standard", logo: rd.logo || "", slides: rd.slides || [], ordering: rd.ordering !== false,
-      tables: rd.tables || 0, loyalty: rd.loyalty || null, chatbot: !!rd.chatbot, games: rd.games || null, tableCodes: !!rd.tableCodes, sessionMins: rd.sessionMins == null ? 120 : Number(rd.sessionMins)
+      tables: rd.tables || 0, loyalty: rd.loyalty || null, chatbot: !!rd.chatbot, games: rd.games || null, tableCodes: !!rd.tableCodes, pro: proStatus(rd).on, sessionMins: rd.sessionMins == null ? 120 : Number(rd.sessionMins)
     };
     if (!cached || JSON.stringify(cached.data) !== JSON.stringify(data)) render(data);
     writeCache(data);

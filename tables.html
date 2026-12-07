@@ -73,6 +73,8 @@ input, select { font: inherit; color: var(--ink); width: 100%; min-height: 44px;
 .card .ask { font-family: var(--font-display); font-weight: 800; font-size: 1.55em; margin-top: 0.7em; color: var(--cbar, #8E1409); }
 .card canvas { width: 17.5em; height: 17.5em; margin-top: 0.5em; display: block; }
 .card .tbl { margin-top: 0.7em; background: var(--cacc, #F4A300); color: var(--coa, #2A160E); font-family: var(--font-display); font-weight: 800; font-size: 1.9em; line-height: 1; padding: 0.3em 1.1em; border-radius: 999px; }
+.card .tcode { margin-top: 0.55em; font-family: var(--font-display); font-weight: 800; font-size: 1.05em; line-height: 1.1; color: #2A160E; letter-spacing: 0.03em; padding: 0.3em 0.8em; border: 0.14em dashed #2A160E; border-radius: 0.6em; background: #FFFFFF; text-align: center; }
+.card .tcode b { font-size: 1.5em; letter-spacing: 0.12em; margin-left: 0.2em; }
 .card .ft { margin-top: auto; padding-bottom: 0.9em; font-size: 0.72em; color: #6A6A6A; letter-spacing: 0.04em; }
 
 @media print {
@@ -212,13 +214,15 @@ var theme = "plain";
 try { theme = new URLSearchParams(location.search).get("theme") || localStorage.getItem("qrtheme:" + RID) || "plain"; } catch (e) {}
 if (!(theme in THEMES)) theme = "plain";
 
+var F = null, codes = {}, codesDenied = false;
 (async function () {
   try {
-    var F = await start({});
+    F = await start({ auth: true });
     var snap = await F.fs.getDoc(F.fs.doc(F.db, "restaurants", RID));
     if (!snap.exists()) { say("We could not find this cafe. Check the link."); return; }
     rest = snap.data();
   } catch (e) { say("Could not load. Check your internet and refresh."); return; }
+  if (rest.tableCodes && isPremium(rest)) await loadCodes(Math.max(1, Math.min(99, parseInt(rest.tables, 10) || 10)));
   var src = safeImg(rest.logo);
   if (src) {
     logoImg = await new Promise(function (res) { var im = new Image(); im.onload = function () { res(im); }; im.onerror = function () { res(null); }; im.src = src; });
@@ -229,9 +233,25 @@ if (!(theme in THEMES)) theme = "plain";
   $("tblBox").hidden = !prem;
   $("nTables").value = Math.max(1, Math.min(99, parseInt(rest.tables, 10) || 10));
   $("ctl").hidden = false; $("hint").hidden = false;
+  if (rest.tableCodes && prem && codesDenied) say("Table codes are on for this cafe, but they cannot be shown here. Log in to the Agency panel or the cafe's menu panel in this browser, then open this page again.");
   draw();
 })();
 
+// ---------- table codes: printed on every card when the agency switched them on. Only staff can read them.
+function codesRef() { return F.fs.doc(F.db, "restaurants", RID, "private", "codes"); }
+function newCode(used) { for (;;) { var a = new Uint32Array(1); crypto.getRandomValues(a); var c = String(1000 + a[0] % 9000); if (!used[c]) return c; } }
+async function loadCodes(n) {
+  try {
+    if (F.auth.authStateReady) await F.auth.authStateReady();
+    if (!F.auth.currentUser) { codesDenied = true; return; }
+    var s = await F.fs.getDoc(codesRef());
+    codes = s.exists() && s.data().codes ? Object.assign({}, s.data().codes) : {};
+    var used = {}, miss = 0;
+    Object.keys(codes).forEach(function (k) { used[codes[k]] = 1; });
+    for (var i = 1; i <= n; i++) if (!codes["Table " + i]) { var c = newCode(used); used[c] = 1; codes["Table " + i] = c; miss++; }
+    if (miss) await F.fs.setDoc(codesRef(), { codes: codes, updatedAt: F.fs.serverTimestamp() });
+  } catch (e) { codesDenied = true; }
+}
 function say(t) { var m = $("msg"); m.textContent = t; m.hidden = false; m.className = "note err"; }
 
 function link(t) {
@@ -255,7 +275,8 @@ function draw() {
       '<div class="band">' + (logoImg ? '<div class="logo"><img alt="" src="' + esc(logoImg.src) + '"></div>' : "") + '<div class="nm">' + esc(rest.name || "Menu") + "</div></div>" +
       '<div class="panel"><div class="ask">' + (prem ? "Scan to order" : "Scan for our menu") + "</div>" +
       '<canvas data-i="' + i + '" aria-label="QR code' + (c.label ? " for " + esc(c.label) : "") + '"></canvas>' +
-      (c.label ? '<div class="tbl">' + esc(c.label) + "</div>" : "") + "</div>" +
+      (c.label ? '<div class="tbl">' + esc(c.label) + "</div>" : "") +
+      (c.label && rest.tableCodes && codes[c.label] ? '<div class="tcode">Table code<b>' + esc(codes[c.label]) + "</b></div>" : "") + "</div>" +
       '<div class="ft">Menu by Brand Boost Studio</div></div>' +
       '<button class="btn small" type="button" data-dl="' + i + '">Download QR image</button></div>';
   }).join("");
@@ -272,7 +293,12 @@ $("theme").addEventListener("change", function () {
   try { localStorage.setItem("qrtheme:" + RID, theme); } catch (e) {}
   if (rest) draw();
 });
-$("nTables").addEventListener("input", function () { if (rest) draw(); });
+$("nTables").addEventListener("input", async function () {
+  if (!rest) return;
+  var n = Math.max(1, Math.min(99, parseInt($("nTables").value, 10) || 1));
+  if (rest.tableCodes && isPremium(rest) && !codesDenied) await loadCodes(n);
+  draw();
+});
 $("layout").addEventListener("change", function () {
   var v = $("layout").value;
   document.body.className = v;

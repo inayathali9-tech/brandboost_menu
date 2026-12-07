@@ -223,6 +223,90 @@ export function stampState(d, days) {
 // The combined menu: every dish in one document (restaurants/{rid}/menu/all), so a customer's menu view costs 1 read instead of one per dish.
 export function menuItems(list) {
   return (list || []).map(function (it) {
-    return { id: it.id, cat: it.cat, n: it.n, d: it.d || "", p: (it.p || []).map(function (x) { return { l: x.l || "", v: Number(x.v) }; }), t: it.t || "", sold: !!it.sold, order: Number(it.order) || 0 };
+    return { id: it.id, cat: it.cat, n: it.n, d: it.d || "", p: (it.p || []).map(function (x) { return { l: x.l || "", v: Number(x.v) }; }), t: it.t || "", sold: !!it.sold, pair: Array.isArray(it.pair) ? it.pair.filter(function (x) { return typeof x === "string"; }).slice(0, 2) : [], order: Number(it.order) || 0 };
   }).sort(function (a, b) { return a.order - b.order || String(a.id).localeCompare(String(b.id)); });
 }
+
+// ---------- Pro: reports, daily summary and activity log (India time, UTC+5:30)
+var IST = 19800000;
+export function istDate(ms) { var d = new Date(ms + IST); return d.getUTCFullYear() + "-" + String(d.getUTCMonth() + 1).padStart(2, "0") + "-" + String(d.getUTCDate()).padStart(2, "0"); }
+export function istHour(ms) { return new Date(ms + IST).getUTCHours(); }
+// Start (inclusive) and end (exclusive) of a day or a run of days, as milliseconds. from and to are "YYYY-MM-DD".
+export function dayRange(from, to) {
+  var a = Date.parse(from + "T00:00:00+05:30"), b = Date.parse((to || from) + "T00:00:00+05:30") + DAY;
+  return { start: a, end: b, days: Math.round((b - a) / DAY) };
+}
+export function tsMs(t) { return t && t.toMillis ? t.toMillis() : (isFinite(Number(t)) ? Number(t) : 0); }
+// Adds up a list of orders. Sales count paid orders only; cancelled orders are listed separately.
+export function summarize(list) {
+  var out = { orders: 0, paid: 0, cancelled: 0, open: 0, sales: 0, avg: 0, dishes: [], hours: [], tables: [], days: [], staff: [] };
+  for (var h = 0; h < 24; h++) out.hours.push({ h: h, orders: 0, sales: 0 });
+  var dish = {}, tbl = {}, day = {}, stf = {};
+  (list || []).forEach(function (o) {
+    var t = tsMs(o.createdAt), total = Number(o.total) || 0, st = o.status;
+    if (st === "cancelled") { out.cancelled++; return; }
+    out.orders++;
+    var dk = istDate(t), d = day[dk] || (day[dk] = { date: dk, orders: 0, paid: 0, sales: 0, cancelled: 0 });
+    d.orders++;
+    if (st === "done") {
+      out.paid++; out.sales += total; d.paid++; d.sales += total;
+      out.hours[istHour(t)].sales += total;
+      var tb = tbl[o.table || "-"] || (tbl[o.table || "-"] = { table: o.table || "-", orders: 0, sales: 0 }); tb.orders++; tb.sales += total;
+      (o.items || []).forEach(function (l) { var k = l.n || "?", x = dish[k] || (dish[k] = { n: k, q: 0, sales: 0 }); x.q += Number(l.q) || 0; x.sales += (Number(l.q) || 0) * (Number(l.v) || 0); });
+    } else out.open++;
+    out.hours[istHour(t)].orders++;
+    if (o.by) { var sx = stf[o.by] || (stf[o.by] = { by: o.by, orders: 0, sales: 0 }); sx.orders++; if (st === "done") sx.sales += total; }
+  });
+  (list || []).forEach(function (o) { if (o.status === "cancelled") { var dk = istDate(tsMs(o.createdAt)), d = day[dk] || (day[dk] = { date: dk, orders: 0, paid: 0, sales: 0, cancelled: 0 }); d.cancelled++; } });
+  out.avg = out.paid ? Math.round(out.sales / out.paid) : 0;
+  out.dishes = Object.keys(dish).map(function (k) { return dish[k]; }).sort(function (a, b) { return b.q - a.q || b.sales - a.sales; });
+  out.tables = Object.keys(tbl).map(function (k) { return tbl[k]; }).sort(function (a, b) { return b.sales - a.sales; });
+  out.days = Object.keys(day).sort().map(function (k) { return day[k]; });
+  out.staff = Object.keys(stf).map(function (k) { return stf[k]; }).sort(function (a, b) { return b.orders - a.orders; });
+  return out;
+}
+export function busiestHour(sum) {
+  var best = null; sum.hours.forEach(function (x) { if (x.orders && (!best || x.orders > best.orders)) best = x; });
+  return best;
+}
+export function hourLabel(h) { var a = h % 12 || 12; return a + (h < 12 ? " am" : " pm"); }
+// The plain text of the daily summary (for WhatsApp).
+export function summaryText(sum, cafe, label) {
+  var L = [];
+  L.push("Daily summary · " + label); L.push(cafe); L.push("");
+  L.push("Orders: " + sum.orders + "  (paid " + sum.paid + (sum.open ? ", still open " + sum.open : "") + (sum.cancelled ? ", cancelled " + sum.cancelled : "") + ")");
+  L.push("Sales: " + rupees(sum.sales)); L.push("Average bill: " + rupees(sum.avg));
+  if (sum.dishes.length) { L.push(""); L.push("Top dishes"); sum.dishes.slice(0, 5).forEach(function (d, i) { L.push((i + 1) + ". " + d.n + " · " + d.q + " sold"); }); }
+  var b = busiestHour(sum); if (b) { L.push(""); L.push("Busiest hour: " + hourLabel(b.h) + " to " + hourLabel((b.h + 1) % 24)); }
+  return L.join("\n");
+}
+// One line of the activity log. entry = { by, role, act: "order" | "menu" | "staff", text }
+export function logEntry(fs, entry) {
+  return { at: fs.serverTimestamp(), by: String(entry.by || "").slice(0, 30), role: entry.role, act: entry.act, text: String(entry.text || "").slice(0, 140) };
+}
+
+// Pro: customers from a list of orders (grouped by mobile number). Only people who ticked "send me offers" can be messaged.
+export function customersFrom(list) {
+  var map = {};
+  (list || []).forEach(function (o) {
+    var ph = String(o.phone || ""); if (ph.length !== 10 || o.status === "cancelled") return;
+    var t = tsMs(o.createdAt), c = map[ph] || (map[ph] = { phone: ph, name: "", visits: 0, spent: 0, first: t, last: t, offers: false });
+    c.visits++; if (o.status === "done") c.spent += Number(o.total) || 0;
+    if (t < c.first) c.first = t;
+    if (t >= c.last) { c.last = t; if (o.name) c.name = o.name; }
+    if (o.offers === true) c.offers = true;
+  });
+  return Object.keys(map).map(function (k) { return map[k]; }).sort(function (a, b) { return b.last - a.last; });
+}
+// kind: "all" (opted in), "regular" (3 or more visits), "new" (first visit in the last 30 days), "lapsed" (not seen for 14 days or more)
+export function customerFilter(list, kind, now) {
+  now = now == null ? Date.now() : now;
+  return list.filter(function (c) {
+    if (!c.offers) return false;
+    if (kind === "regular") return c.visits >= 3;
+    if (kind === "new") return now - c.first <= 30 * DAY;
+    if (kind === "lapsed") return now - c.last >= 14 * DAY;
+    return true;
+  });
+}
+

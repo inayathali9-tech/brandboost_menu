@@ -216,6 +216,50 @@ legend { font-weight: 700; font-size: 0.88rem; padding: 0 6px; }
 footer { padding-block: 8px 28px; color: var(--muted); font-size: 0.82rem; }
 @media (min-width: 560px) { .two { grid-template-columns: 1fr 1fr; } }
 @media (prefers-reduced-motion: reduce) { .trk, .trk::after, #toast { transition: none; } }
+
+/* ===== Sidebar layout ===== */
+.po { display: none !important; }
+#side { position: fixed; inset: 0 auto 0 0; width: 268px; max-width: 84vw; transform: translateX(-102%); transition: transform .28s cubic-bezier(.2, .8, .2, 1); background: var(--bar); color: var(--on-bar); z-index: 60; overflow-y: auto; padding: 18px 12px 28px; display: flex; flex-direction: column; gap: 4px; box-shadow: 8px 0 30px rgba(0, 0, 0, .25); }
+body.navopen #side { transform: none; }
+#scrim { position: fixed; inset: 0; background: rgba(0, 0, 0, .5); z-index: 55; display: none; }
+body.navopen #scrim { display: block; }
+.sidebrand { padding: 4px 8px 16px; border-bottom: 1px solid rgba(255, 255, 255, .18); margin-bottom: 10px; }
+.sidebrand b { display: block; font-family: var(--font-display); font-size: 1.15rem; line-height: 1.15; }
+.sidebrand span { font-size: .8rem; opacity: .8; }
+.nvh { font-size: .7rem; text-transform: uppercase; letter-spacing: .09em; opacity: .65; padding: 12px 10px 4px; }
+.nv { display: flex; align-items: center; gap: 11px; width: 100%; padding: 10px 12px; min-height: 44px; border: 0; border-radius: 12px; background: transparent; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.nv svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.nv:hover { background: rgba(255, 255, 255, .1); }
+.nv[aria-current="page"] { background: var(--saffron); color: var(--on-saffron); }
+.nv .lk { margin-left: auto; font-size: .68rem; padding: 2px 8px; border-radius: 99px; background: rgba(255, 255, 255, .2); font-weight: 700; }
+.nv[aria-current="page"] .lk { background: rgba(0, 0, 0, .15); }
+.nv.off { opacity: .7; }
+#menuBtn { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; }
+#menuBtn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
+@media (min-width: 900px) {
+  #side { transform: none; box-shadow: none; }
+  .mainCol { margin-left: 268px; }
+  #menuBtn { display: none !important; }
+  #scrim { display: none !important; }
+  .mainCol .wrap { max-width: 860px; }
+}
+.hero { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; background: linear-gradient(135deg, var(--bar), color-mix(in srgb, var(--bar) 70%, var(--saffron))); color: var(--on-bar); border-radius: 20px; padding: 18px; }
+.hero .hl { width: 64px; height: 64px; border-radius: 16px; background: rgba(255, 255, 255, .18); display: grid; place-items: center; overflow: hidden; font-weight: 800; font-size: 1.6rem; flex: none; }
+.hero .hl img { width: 100%; height: 100%; object-fit: cover; }
+.hero h2 { font-family: var(--font-display); font-size: 1.5rem; line-height: 1.1; }
+.hero p { opacity: .85; font-size: .92rem; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.chip2 { font-size: .75rem; font-weight: 700; padding: 3px 10px; border-radius: 99px; background: rgba(255, 255, 255, .2); }
+.svc { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.svc button, .svc a { text-align: left; font: inherit; color: var(--ink); text-decoration: none; background: var(--surface); border: 1.5px solid var(--line); border-radius: 16px; padding: 14px; cursor: pointer; display: flex; flex-direction: column; gap: 4px; min-height: 92px; position: relative; transition: transform .15s, box-shadow .15s; }
+.svc button:active, .svc a:active { transform: scale(.97); }
+.svc b { font-size: 1rem; }
+.svc span { font-size: .8rem; color: var(--muted); }
+.svc svg { width: 22px; height: 22px; fill: none; stroke: var(--price); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.svc .lockb { position: absolute; top: 10px; right: 10px; font-size: .66rem; font-weight: 800; padding: 2px 8px; border-radius: 99px; background: var(--saffron); color: var(--on-saffron); }
+.svc .locked { opacity: .8; border-style: dashed; }
+body.mgr .cat-head [data-act="editcat"], body.mgr #addCat { display: none; }
+@media (prefers-reduced-motion: no-preference) { [data-pane]:not(.po) { animation: panein .35s ease both; } @keyframes panein { from { opacity: 0; transform: translateY(10px); } } }
 </style>
 </head>
 <body>
@@ -233,11 +277,22 @@ footer { padding-block: 8px 28px; color: var(--muted); font-size: 0.82rem; }
     <button id="loginBtn" class="btn primary" type="submit">Log in</button>
     <button id="forgot" class="link" type="button">Forgot password?</button>
   </form>
+  <form id="fPass" class="card" novalidate style="margin-top:14px">
+    <h2 style="font-family:var(--font-display);font-weight:800;font-size:1.2rem">Manager? Use your passcode</h2>
+    <p class="muted">Managers can edit the menu, prices and sold-out dishes. Type the passcode your owner gave you. No email needed.</p>
+    <div><label for="pCode">Passcode</label><input id="pCode" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
+    <p id="passErr" class="err" role="alert" hidden></p>
+    <button id="passBtn" class="btn primary" type="submit">Enter</button>
+  </form>
 </div>
 
 <div id="app" hidden>
+  <div id="scrim"></div>
+  <aside id="side" aria-label="Menu panel navigation"></aside>
+  <div class="mainCol">
   <header class="top">
     <div class="wrap">
+      <button class="btn small" id="menuBtn" type="button" aria-label="Open the menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
       <span class="ttl">Menu Panel</span>
       <a class="btn small" id="viewLink" href="index.html" target="_blank" rel="noopener">View menu</a>
       <button class="btn small" id="proBtn" type="button" hidden>Pro</button>
@@ -256,7 +311,12 @@ footer { padding-block: 8px 28px; color: var(--muted); font-size: 0.82rem; }
     <section id="subBanner" class="banner" role="status" hidden style="order:-2"></section>
 
     <div id="panel" class="stack" hidden>
-      <section class="card">
+      <section id="paneHome" data-pane="home" class="stack">
+        <div class="hero"><div class="hl" id="hLogo"></div><div style="flex:1;min-width:160px"><h2 id="hName"></h2><p id="hTag"></p><div class="chips" id="hChips"></div></div></div>
+        <h2 class="sec-title" style="margin-top:6px">Your services</h2>
+        <div class="svc" id="svc"></div>
+      </section>
+      <section class="card" data-pane="details">
         <h2 class="sec-title">Restaurant</h2>
         <div class="two">
           <div><label for="rName">Name</label><input id="rName" maxlength="60"></div>
@@ -272,7 +332,7 @@ footer { padding-block: 8px 28px; color: var(--muted); font-size: 0.82rem; }
         <p class="muted" style="margin:0">Customers' phones keep a saved copy of your menu for up to 5 days, so a change can take a few days to reach people who already visited. The View menu button at the top always shows the newest version.</p>
       </section>
 
-      <section class="card" id="logoCard">
+      <section class="card" id="logoCard" data-pane="details">
         <h2 class="sec-title">Logo</h2>
         <p class="muted">Shows on your menu and in the middle of your QR codes. A square picture on a plain background works best.</p>
         <div class="logoRow">
@@ -285,14 +345,16 @@ footer { padding-block: 8px 28px; color: var(--muted); font-size: 0.82rem; }
         </div>
       </section>
 
-      <section class="card" id="proCard" hidden>
+      <section class="card" id="proCard" data-pane="pro" hidden>
         <div id="proPitch" class="stack" hidden>
           <h2 class="sec-title">Brand Boost Pro</h2>
           <p class="muted" id="proPrice"></p>
           <ul class="feat" id="proList"></ul>
           <a id="proWa" class="btn primary" target="_blank" rel="noopener" style="align-self:flex-start">Ask for Pro on WhatsApp</a>
         </div>
-        <div id="proOn" class="stack" hidden>
+      </section>
+      <div id="proOn" class="stack" hidden>
+        <section class="card stack" data-pane="staff">
           <h2 class="sec-title">Staff logins <span class="muted" style="font-size:.8rem;font-weight:500" id="proUntil"></span></h2>
           <p class="muted">Give each person their own passcode. They open the Orders page, type it, and get the screen for their role. You can remove a person at any time and their phone is cut off at once.</p>
           <ul class="feat" style="list-style:none;padding:0">
@@ -309,16 +371,44 @@ footer { padding-block: 8px 28px; color: var(--muted); font-size: 0.82rem; }
             <p id="stErr" class="err" role="alert" hidden></p>
             <button class="btn primary" type="submit" style="align-self:flex-start">Add person</button>
           </form>
-        </div>
-      </section>
+        </section>
+        <section class="card stack" data-pane="reports">
+          <h2 class="sec-title">Excel report</h2>
+          <p class="muted">Orders, daily totals, top dishes, hours, tables and staff in one Excel file. Pick up to 31 days. It reads one record per order, so use it when you need it.</p>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <div style="flex:1;min-width:140px"><label for="rpFrom">From</label><input id="rpFrom" type="date"></div>
+            <div style="flex:1;min-width:140px"><label for="rpTo">To</label><input id="rpTo" type="date"></div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn small" type="button" data-rp="7">Last 7 days</button><button class="btn small" type="button" data-rp="30">Last 30 days</button><button class="btn small" type="button" data-rp="1">Today</button></div>
+          <p id="rpErr" class="err" role="alert" hidden></p>
+          <button id="rpGo" class="btn primary" type="button" style="align-self:flex-start">Download Excel</button>
+        </section>
+        <section class="card stack" id="cuCard" data-pane="customers">
+          <h2 class="sec-title">Customers and offers</h2>
+          <p class="muted">People who ordered with their mobile number and ticked "send me offers" in the last 90 days. WhatsApp cannot be sent in bulk for free, so tap Send on each person and WhatsApp opens with your message ready. It loads only when you tap the button (uses one read per order).</p>
+          <button id="cuLoad" class="btn" type="button" style="align-self:flex-start">Load customers</button>
+          <div id="cuStats" class="muted"></div>
+          <div id="cuTools" class="stack" hidden>
+            <div><label for="cuKind">Send to</label><select id="cuKind"><option value="all">All opted-in customers</option><option value="regular">Regulars (3 or more visits)</option><option value="new">New (first visit in 30 days)</option><option value="lapsed">Not seen for 14+ days</option></select></div>
+            <div><label for="cuMsg">Offer message (use {name} for their name)</label><textarea id="cuMsg" rows="3" maxlength="300">Hi {name}! This week at our cafe: show this message and get a free cookie with any coffee. See you soon!</textarea></div>
+            <div id="cuList" class="stack"></div>
+          </div>
+        </section>
+        <section class="card stack" data-pane="log">
+          <h2 class="sec-title">Activity log</h2>
+          <p class="muted">Who changed an order, a price or the staff list, and when. Shows the latest 50.</p>
+          <button id="lgGo" class="btn" type="button" style="align-self:flex-start">Show activity log</button>
+          <div id="lgList" class="stack"></div>
+        </section>
+      </div>
 
-      <section class="card" id="fbCard" hidden>
+      <section class="card" id="fbCard" data-pane="feedback" hidden>
         <h2 class="sec-title">Customer feedback</h2>
         <p class="muted">Private comments from customers who gave 1 to 3 stars. Customers who gave 4 or 5 stars were sent to your Google review page. Tap the button to load the latest 30 (it uses a few reads, so it only loads when you ask).</p>
         <button id="fbLoad" class="btn" type="button" style="align-self:flex-start">Show feedback</button>
         <div id="fbList" class="stack"></div>
       </section>
-      <section class="card" id="premCard">
+      <section class="card" id="premCard" data-pane="ordering">
         <div id="upgrade" class="stack" hidden>
           <h2 class="sec-title">Upgrade to Premium</h2>
           <p class="muted" id="upPrice"></p>
@@ -353,7 +443,7 @@ footer { padding-block: 8px 28px; color: var(--muted); font-size: 0.82rem; }
         </div>
       </section>
 
-      <section class="card" id="appearance">
+      <section class="card" id="appearance" data-pane="look">
         <h2 class="sec-title">Colors</h2>
         <p class="muted">Pick a ready-made set, or choose your own three colors. Text colors adjust by themselves so everything stays easy to read.</p>
         <div class="presets" id="presets"></div>
@@ -377,14 +467,17 @@ footer { padding-block: 8px 28px; color: var(--muted); font-size: 0.82rem; }
         </div>
       </section>
 
-      <div id="cats" class="stack"></div>
-      <button id="addCat" class="btn" type="button" style="align-self:flex-start">+ Add category</button>
+      <div data-pane="menu" class="stack">
+        <div id="cats" class="stack"></div>
+        <button id="addCat" class="btn" type="button" style="align-self:flex-start">+ Add category</button>
+      </div>
     </div>
 
-    <section id="subCard" class="card" hidden></section>
+    <section id="subCard" class="card" data-pane="plan" hidden></section>
   </main>
 
   <footer class="wrap">Powered by Brand Boost Studio. Need help? brandbooststudio110@gmail.com</footer>
+  </div>
 </div>
 
 <dialog id="dlgItem">
@@ -396,6 +489,10 @@ footer { padding-block: 8px 28px; color: var(--muted); font-size: 0.82rem; }
       <div><label for="iCat">Category</label><select id="iCat"></select></div>
       <div><label for="iTag">Label</label>
         <select id="iTag"><option value="">None</option><option>Bestseller</option><option>Spicy</option><option>Sharing</option><option>New</option></select></div>
+    </div>
+    <div id="pairBox" hidden>
+      <label>Goes well with (Pro: shown as a suggestion in the customer's cart)</label>
+      <div class="two"><select id="iPair1"></select><select id="iPair2"></select></div>
     </div>
     <fieldset>
       <legend>Prices in rupees</legend>
@@ -439,7 +536,7 @@ footer { padding-block: 8px 28px; color: var(--muted); font-size: 0.82rem; }
 
 <script type="module">
 import { RID, start, HAS_R, routeByEmail } from "./firebase-config.js";
-import { PRO, PRO_FEATURES, proStatus, TIERS, tierOf, isPremium, PREMIUM_FEATURES, GRACE_DAYS, UPI_ID, PAY_WHATSAPP, DEFAULT_THEME, PRESETS, validTheme, applyTheme, contrast, subStatus, fmtDate, shrinkPhoto, safeImg, menuItems } from "./shared.js";
+import { customersFrom, customerFilter, istDate, dayRange, summarize, tsMs, logEntry, PRO, PRO_FEATURES, proStatus, TIERS, tierOf, isPremium, PREMIUM_FEATURES, GRACE_DAYS, UPI_ID, PAY_WHATSAPP, DEFAULT_THEME, PRESETS, validTheme, applyTheme, contrast, subStatus, fmtDate, shrinkPhoto, safeImg, menuItems } from "./shared.js";
 
 var $ = function (id) { return document.getElementById(id); };
 function esc(t) {
@@ -500,7 +597,8 @@ function onUser(u) {
   $("boot").hidden = true;
   $("login").hidden = !!u;
   $("app").hidden = !u;
-  if (u && !u.email) { $("login").hidden = false; $("app").hidden = true; return; }
+  me = null; document.body.classList.remove("mgr");
+  if (u && !u.email) { personInit(u); return; }
   if (u && !HAS_R) { $("login").hidden = true; $("app").hidden = true; routeByEmail(F, u.email, "admin.html"); return; }
   unsubs.forEach(function (f) { f(); });
   unsubs = [];
@@ -508,6 +606,48 @@ function onUser(u) {
   restaurant = null; items = []; themeDirty = false; premDirty = false;
   if (u) { $("who").textContent = u.email + "  |  " + RID; $("viewLink").href = "index.html?r=" + RID + "&fresh=1"; $("posLink").href = "pos.html?r=" + RID; subscribe(); }
 }
+var me = null;
+async function personInit(u) {
+  $("login").hidden = true; $("app").hidden = true;
+  if (!HAS_R) { $("login").hidden = false; return; }
+  try {
+    var fs = F.fs, r = await fs.getDoc(fs.doc(F.db, "restaurants", RID, "roles", u.uid));
+    if (r.exists()) {
+      var pid = r.data().pid, pd = await fs.getDoc(fs.doc(F.db, "restaurants", RID, "staff", pid));
+      if (pd.exists()) me = { pid: pid, name: pd.data().name, role: pd.data().role };
+    }
+  } catch (x) { me = null; }
+  if (user !== u) return;
+  if (!me || me.role !== "manager") {
+    var wasPerson = !!me; me = null; $("login").hidden = false;
+    if (wasPerson) { $("passErr").textContent = "The menu panel is for owners and managers. Waiters and kitchen use the Orders page."; $("passErr").hidden = false; }
+    return;
+  }
+  unsubs.forEach(function (f) { f(); }); unsubs = [];
+  ready.r = ready.i = false; restaurant = null; items = []; themeDirty = false; premDirty = false;
+  document.body.classList.add("mgr");
+  $("app").hidden = false;
+  $("who").textContent = me.name + " (manager)  |  " + RID;
+  $("viewLink").href = "index.html?r=" + RID + "&fresh=1"; $("posLink").href = "pos.html?r=" + RID; $("posLink").hidden = false;
+  curPane = "home";
+  subscribe();
+}
+$("fPass").addEventListener("submit", async function (e) {
+  e.preventDefault();
+  var err = $("passErr"), code = $("pCode").value.trim().toUpperCase(); err.hidden = true;
+  if (!HAS_R) { err.textContent = "Open the menu panel link your owner gave you. It has the cafe name in it."; err.hidden = false; return; }
+  if (!/^[A-Z0-9]{6,12}$/.test(code)) { err.textContent = "The passcode is 6 to 12 letters or digits."; err.hidden = false; return; }
+  var btn = $("passBtn"); btn.disabled = true;
+  try {
+    var fs = F.fs;
+    if (!F.auth.currentUser) await F.authMod.signInAnonymously(F.auth);
+    var pd = await fs.getDoc(fs.doc(F.db, "restaurants", RID, "staff", code));
+    if (!pd.exists()) throw { code: "wrong" };
+    await fs.setDoc(fs.doc(F.db, "restaurants", RID, "roles", F.auth.currentUser.uid), { pid: code, createdAt: fs.serverTimestamp() });
+    $("pCode").value = ""; onUser(F.auth.currentUser);
+  } catch (x) { err.textContent = x && x.code === "wrong" ? "That passcode is not right." : "Could not log in. Check the passcode and your internet."; err.hidden = false; }
+  btn.disabled = false;
+});
 $("fLogin").addEventListener("submit", async function (e) {
   e.preventDefault();
   var err = $("loginErr"); err.hidden = true; $("loginOk").hidden = true;
@@ -525,7 +665,10 @@ $("forgot").addEventListener("click", async function () {
     ok.textContent = "If this email has an account, a reset link is on its way. Check spam too."; ok.hidden = false;
   } catch (x) { err.textContent = authMsg(x); err.hidden = false; }
 });
-$("signOut").addEventListener("click", function () { F.authMod.signOut(F.auth); });
+$("signOut").addEventListener("click", async function () {
+  try { if (me) await F.fs.deleteDoc(F.fs.doc(F.db, "restaurants", RID, "roles", user.uid)); } catch (x) {}
+  F.authMod.signOut(F.auth);
+});
 
 function subscribe() {
   var fs = F.fs;
@@ -571,7 +714,7 @@ function draw() {
   var st = subStatus(restaurant.sub);
   drawSub(st);
   $("panel").hidden = st.state === "locked";   // a switched-off cafe only sees how to pay
-  if (st.state === "locked") return;
+  if (st.state === "locked") { curPane = "plan"; applyPane(); return; }
   if (!themeDirty) setPickers(validTheme(restaurant.theme) || DEFAULT_THEME);
   else drawPreview();
   drawLogo(); drawPrem();
@@ -596,6 +739,8 @@ function draw() {
       '<button class="btn add" type="button" data-act="add" data-cat="' + esc(c.id) + '">+ Add dish</button></section>';
   }).join("");
   $("cats").innerHTML = html;
+  $("posLink").hidden = !isPremium(restaurant);
+  drawHome(); applyPane();
 }
 
 // ---------- plan status and payment
@@ -618,13 +763,89 @@ $("fbList").addEventListener("click", function (e) {
   b.disabled = true;
   F.fs.deleteDoc(F.fs.doc(F.db, "restaurants", RID, "feedback", b.dataset.fbdel)).then(function () { b.closest(".card").remove(); }).catch(function () { b.disabled = false; toast("Could not delete", true); });
 });
+// ---------- Sidebar and Home
+var curPane = "home";
+var ICON = {
+  home: "M3 11l9-8 9 8M5 10v10h14V10", menu: "M4 6h16M4 12h16M4 18h10", details: "M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 4-6 8-6s8 2 8 6", look: "M12 3a9 9 0 100 18 9 9 0 000-18zM8 10h.01M12 7h.01M16 10h.01",
+  ordering: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6", feedback: "M4 5h16v11H9l-5 4z", staff: "M9 11a3 3 0 100-6 3 3 0 000 6zM3 20c0-3 3-5 6-5s6 2 6 5M17 8a3 3 0 010 6M21 20c0-2-1-4-3-4.5",
+  reports: "M5 20V10M12 20V4M19 20v-7", log: "M6 3h9l3 3v15H6zM9 11h6M9 15h6", customers: "M12 21s-7-4.5-7-10a4 4 0 017-2 4 4 0 017 2c0 5.5-7 10-7 10z", plan: "M3 7h18v12H3zM3 11h18", pro: "M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.2 6.5 20.2l1-6.2L3 9.6l6.2-.9z"
+};
+// need: "prem" (Premium) or "pro" (Pro). mgr: also shown to managers. sub: one line for the Home card.
+var NAV = [
+  { g: "", id: "home", label: "Home", mgr: 1 },
+  { g: "Your cafe", id: "menu", label: "Menu", sub: "Dishes, prices and sold-out", mgr: 1 },
+  { g: "Your cafe", id: "details", label: "Cafe details", sub: "Name, logo, links" },
+  { g: "Your cafe", id: "look", label: "Colors", sub: "Make the menu match your brand" },
+  { g: "Premium", id: "ordering", label: "Ordering and loyalty", sub: "Table orders and stamps", need: "prem" },
+  { g: "Premium", id: "feedback", label: "Feedback", sub: "Private customer comments", need: "prem", mgr: 1 },
+  { g: "Pro", id: "staff", label: "Staff logins", sub: "Manager, waiter, kitchen", need: "pro" },
+  { g: "Pro", id: "reports", label: "Excel reports", sub: "Sales, dishes and hours", need: "pro" },
+  { g: "Pro", id: "customers", label: "Customers and offers", sub: "Opted-in customers", need: "pro" },
+  { g: "Pro", id: "log", label: "Activity log", sub: "Who changed what", need: "pro", mgr: 1 },
+  { g: "Account", id: "plan", label: "Plan and billing", sub: "Payment and renewal" }
+];
+function navOk(n) { return !me || n.mgr; }
+function navLocked(n) {
+  if (!restaurant) return false;
+  if (n.need === "prem") return !isPremium(restaurant);
+  if (n.need === "pro") return !(isPremium(restaurant) && proStatus(restaurant).on);
+  return false;
+}
+function lockTarget(n) { return n.need === "pro" ? (isPremium(restaurant) ? "pro" : "ordering") : "ordering"; }
+function svgI(id) { return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + (ICON[id] || ICON.menu) + '"/></svg>'; }
+function drawNav() {
+  var h = '<div class="sidebrand"><b>Brand Boost Studio</b><span>' + esc((restaurant && restaurant.name) || RID) + '</span></div>', g = "";
+  NAV.filter(navOk).forEach(function (n) {
+    if (n.g !== g) { g = n.g; if (g) h += '<div class="nvh">' + esc(g) + "</div>"; }
+    var lk = navLocked(n);
+    h += '<button type="button" class="nv' + (lk ? " off" : "") + '" data-nav="' + n.id + '"' + (curPane === n.id ? ' aria-current="page"' : "") + ">" + svgI(n.id) + esc(n.label) + (lk ? '<span class="lk">' + (n.need === "pro" ? "Pro" : "Premium") + "</span>" : "") + "</button>";
+  });
+  $("side").innerHTML = h;
+}
+function showPane(id) {
+  var n = NAV.filter(function (x) { return x.id === id; })[0];
+  if (id === "__pro") id = proStatus(restaurant || {}).on ? "staff" : "pro";
+  else if (n && navLocked(n)) id = lockTarget(n);
+  if (restaurant && subStatus(restaurant.sub).state === "locked") id = "plan";
+  if (me && !NAV.some(function (x) { return x.id === id && x.mgr; }) && id !== "pro") id = "home";
+  curPane = id; applyPane();
+  document.body.classList.remove("navopen");
+  window.scrollTo(0, 0);
+  if (id === "reports") dateInputs();
+}
+function applyPane() {
+  Array.prototype.forEach.call(document.querySelectorAll("[data-pane]"), function (el) { el.classList.toggle("po", el.dataset.pane !== curPane); });
+  drawNav();
+}
+$("side").addEventListener("click", function (e) { var b = e.target.closest("[data-nav]"); if (b) showPane(b.dataset.nav); });
+$("menuBtn").addEventListener("click", function () { document.body.classList.toggle("navopen"); });
+$("scrim").addEventListener("click", function () { document.body.classList.remove("navopen"); });
+function drawHome() {
+  var r = restaurant, logo = safeImg(r.logo), tier = TIERS[tierOf(r)] || { label: "Standard" }, st = subStatus(r.sub), ps = proStatus(r);
+  $("hLogo").innerHTML = logo ? '<img alt="" src="' + esc(logo) + '">' : esc((r.name || "?").charAt(0).toUpperCase());
+  $("hName").textContent = r.name || RID; $("hTag").textContent = r.tagline || "Welcome to your menu panel";
+  $("hChips").innerHTML = '<span class="chip2">' + esc(tier.label) + "</span>" +
+    (st.state === "active" ? '<span class="chip2">Paid until ' + esc(fmtDate(st.due)) + "</span>" : st.state === "grace" ? '<span class="chip2">Payment due</span>' : "") +
+    (isPremium(r) ? '<span class="chip2">' + (ps.on ? "Pro on" : "Pro off") + "</span>" : "") +
+    '<span class="chip2">' + items.length + " dishes</span>";
+  var cards = NAV.filter(function (n) { return n.id !== "home" && navOk(n); }).map(function (n) {
+    var lk = navLocked(n);
+    return '<button type="button" data-nav="' + n.id + '" class="' + (lk ? "locked" : "") + '">' + svgI(n.id) + "<b>" + esc(n.label) + "</b><span>" + esc(n.sub || "") + "</span>" + (lk ? '<i class="lockb">' + (n.need === "pro" ? "Pro" : "Premium") + "</i>" : "") + "</button>";
+  }).join("");
+  var links = '<a href="' + esc($("viewLink").href) + '" target="_blank" rel="noopener">' + svgI("menu") + "<b>View my menu</b><span>See what customers see</span></a>" +
+    (isPremium(r) ? '<a href="' + esc($("posLink").href) + '" target="_blank" rel="noopener">' + svgI("ordering") + "<b>Orders and POS</b><span>Live orders for your staff</span></a>" : "");
+  $("svc").innerHTML = links + cards;
+}
+$("svc").addEventListener("click", function (e) { var b = e.target.closest("[data-nav]"); if (b) showPane(b.dataset.nav); });
+
 // ---------- Pro bundle: banner for owners without it, staff logins for owners with it
 var proTried = false, staffDocs = [];
 function drawPro(prem) {
   var ps = proStatus(restaurant);
   $("proBtn").hidden = !prem;
-  $("proCard").hidden = !prem;
-  if (!prem) return;
+  $("proBtn").hidden = !prem || !!me;
+  $("proCard").hidden = !prem || ps.on;
+  if (!prem) { $("proOn").hidden = true; return; }
   $("proPitch").hidden = ps.on; $("proOn").hidden = !ps.on;
   if (!ps.on) {
     $("proPrice").textContent = "Everything you need to run a busy cafe, for ₹" + PRO.monthly + " a month or ₹" + PRO.yearly.toLocaleString("en-IN") + " a year (you save ₹" + (PRO.monthly * 12 - PRO.yearly) + "). Pro works with your Premium plan." + (ps.state === "off" ? " Your Pro ended on " + fmtDate(ps.due) + "." : "");
@@ -633,9 +854,38 @@ function drawPro(prem) {
     return;
   }
   $("proUntil").textContent = "Pro until " + fmtDate(ps.due);
+  dateInputs();
   if (!proTried) { proTried = true; loadStaff(); }
 }
-$("proBtn").addEventListener("click", function () { $("proCard").scrollIntoView({ behavior: "smooth", block: "start" }); });
+// ---------- Pro: customers and offers
+var cuAll = [], cuSent = {};
+$("cuLoad").addEventListener("click", async function () {
+  var btn = $("cuLoad"); btn.disabled = true; btn.textContent = "Loading...";
+  try {
+    var fs = F.fs, from = Date.now() - 90 * 86400000;
+    var q = fs.query(fs.collection(F.db, "restaurants", RID, "orders"), fs.where("createdAt", ">=", fs.Timestamp.fromMillis(from)), fs.orderBy("createdAt", "asc"), fs.limit(2000));
+    var snap = await fs.getDocs(q);
+    cuAll = customersFrom(snap.docs.map(function (d) { return d.data(); })); cuSent = {};
+    $("cuStats").textContent = cuAll.length + " customers with a mobile number, " + cuAll.filter(function (c) { return c.offers; }).length + " opted in for offers (" + snap.size + " orders read).";
+    $("cuTools").hidden = false; drawCustomers();
+  } catch (e) { toast("Could not load customers.", true); }
+  btn.disabled = false; btn.textContent = "Reload customers";
+});
+function drawCustomers() {
+  var list = customerFilter(cuAll, $("cuKind").value, Date.now());
+  $("cuList").innerHTML = list.length ? list.map(function (c) {
+    var sent = cuSent[c.phone];
+    return '<div class="cuRow" style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;border:1px solid var(--line);border-radius:12px;padding:8px 10px"><span><b>' + esc(c.name || "Customer") + "</b> · " + c.phone + '<br><span class="muted">' + c.visits + " visit" + (c.visits > 1 ? "s" : "") + " · " + rupees(c.spent) + " spent · last " + istDate(c.last) + '</span></span><a class="btn small ' + (sent ? "ghost" : "primary") + '" data-cu="' + c.phone + '" target="_blank" rel="noopener" href="' + esc(cuLink(c)) + '">' + (sent ? "Sent ✓" : "Send") + "</a></div>";
+  }).join("") : '<p class="muted">Nobody here yet. Customers appear after they order and tick the offers box.</p>';
+}
+function cuLink(c) {
+  var m = $("cuMsg").value.split("{name}").join((c.name || "there").split(" ")[0]);
+  return "https://wa.me/91" + c.phone + "?text=" + encodeURIComponent(m);
+}
+$("cuKind").addEventListener("change", drawCustomers);
+$("cuMsg").addEventListener("input", drawCustomers);
+$("cuList").addEventListener("click", function (e) { var a = e.target.closest("[data-cu]"); if (a) { cuSent[a.dataset.cu] = 1; setTimeout(drawCustomers, 300); } });
+$("proBtn").addEventListener("click", function () { showPane(proStatus(restaurant).on ? "staff" : "pro"); });
 async function loadStaff() {
   try {
     var snap = await F.fs.getDocs(F.fs.collection(F.db, "restaurants", RID, "staff"));
@@ -667,15 +917,85 @@ $("stForm").addEventListener("submit", async function (e) {
     var ex = await F.fs.getDoc(ref);
     if (ex.exists()) { err.textContent = "That passcode is already used. Tap the passcode box and type another."; err.hidden = false; return; }
   } catch (x) {}
-  if (await run(F.fs.setDoc(ref, { name: name, role: role, tables: tables, createdAt: F.fs.serverTimestamp() }), "Added " + name)) {
+  if (await run(Promise.all([F.fs.setDoc(ref, { name: name, role: role, tables: tables, createdAt: F.fs.serverTimestamp() }), logP("staff", "Added " + ROLE_NAME[role] + " " + name)]), "Added " + name)) {
     $("stName").value = ""; $("stTables").value = ""; $("stPass").value = newPass(); proTried = false; loadStaff();
   }
 });
 $("stList").addEventListener("click", async function (e) {
   var b = e.target.closest("[data-stdel]"); if (!b) return;
   if (!confirm("Remove this person? Their phone is logged out at once.")) return;
-  if (await run(F.fs.deleteDoc(F.fs.doc(F.db, "restaurants", RID, "staff", b.dataset.stdel)), "Removed")) { staffDocs = staffDocs.filter(function (p) { return p.id !== b.dataset.stdel; }); drawStaff(); }
+  var gone = staffDocs.filter(function (p) { return p.id === b.dataset.stdel; })[0];
+  if (await run(Promise.all([F.fs.deleteDoc(F.fs.doc(F.db, "restaurants", RID, "staff", b.dataset.stdel)), logP("staff", "Removed " + (gone ? ROLE_NAME[gone.role] + " " + gone.name : "a staff member"))]), "Removed")) { staffDocs = staffDocs.filter(function (p) { return p.id !== b.dataset.stdel; }); drawStaff(); }
 });
+
+// ---------- Pro: Excel report and activity log
+function dateInputs() { if (!$("rpTo").value) { $("rpTo").value = istDate(Date.now()); $("rpFrom").value = istDate(Date.now() - 6 * 86400000); } }
+$("proBtn").addEventListener("click", dateInputs);
+$("proOn").addEventListener("click", function (e) {
+  var b = e.target.closest("[data-rp]"); if (!b) return;
+  $("rpTo").value = istDate(Date.now()); $("rpFrom").value = istDate(Date.now() - (+b.dataset.rp - 1) * 86400000);
+});
+var xlsxP = null;
+function loadXlsx() {
+  if (window.XLSX) return Promise.resolve(window.XLSX);
+  if (!xlsxP) xlsxP = new Promise(function (res, rej) {
+    var urls = ["https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js", "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"], i = 0;
+    (function next() {
+      if (i >= urls.length) { xlsxP = null; return rej(new Error("xlsx")); }
+      var sc = document.createElement("script"); sc.src = urls[i++]; sc.onload = function () { window.XLSX ? res(window.XLSX) : next(); }; sc.onerror = next;
+      document.head.appendChild(sc);
+    })();
+  });
+  return xlsxP;
+}
+function istStr(ms) { var d = new Date(ms + 19800000); return String(d.getUTCHours()).padStart(2, "0") + ":" + String(d.getUTCMinutes()).padStart(2, "0"); }
+$("rpGo").addEventListener("click", async function () {
+  dateInputs();
+  var err = $("rpErr"), a = $("rpFrom").value, b = $("rpTo").value; err.hidden = true;
+  if (!a || !b || a > b) { err.textContent = "Pick a start day and an end day (the end can't be before the start)."; err.hidden = false; return; }
+  var r = dayRange(a, b);
+  if (r.days > 31) { err.textContent = "Pick 31 days or fewer."; err.hidden = false; return; }
+  var btn = $("rpGo"); btn.disabled = true; btn.textContent = "Preparing...";
+  try {
+    var fs = F.fs, XL = await loadXlsx();
+    var q = fs.query(fs.collection(F.db, "restaurants", RID, "orders"), fs.where("createdAt", ">=", fs.Timestamp.fromMillis(r.start)), fs.where("createdAt", "<", fs.Timestamp.fromMillis(r.end)), fs.orderBy("createdAt", "asc"), fs.limit(3000));
+    var snap = await fs.getDocs(q), list = snap.docs.map(function (d) { var o = d.data(); o.id = d.id; return o; });
+    if (!list.length) { err.textContent = "No orders on those days."; err.hidden = false; return; }
+    var S = summarize(list), name = restaurant.name || RID;
+    var wb = XL.utils.book_new();
+    function sheet(title, rows, widths) { var ws = XL.utils.aoa_to_sheet(rows); ws["!cols"] = widths.map(function (w) { return { wch: w }; }); XL.utils.book_append_sheet(wb, ws, title); }
+    wb.Props = { Title: "Order report for " + name, Author: "Brand Boost Studio", Company: "Brand Boost Studio" };
+    sheet("Summary", [["BRAND BOOST STUDIO"], ["Digital menu report for " + name], ["From " + a + " to " + b + "  (" + r.days + " day" + (r.days > 1 ? "s" : "") + ")"], ["Prepared on " + istDate(Date.now())], [], ["Orders (not cancelled)", S.orders], ["Paid orders", S.paid], ["Still open", S.open], ["Cancelled", S.cancelled], ["Sales (paid)", S.sales], ["Average bill", S.avg], [], ["Note", list.length >= 3000 ? "Only the first 3000 orders are included." : "All orders in this range are included."], [], ["Prepared by Brand Boost Studio · WhatsApp 80193 14110"]], [30, 30]);
+    sheet("Orders", [["Date", "Time", "Order", "Table", "Status", "Placed by", "Customer", "Mobile", "Items", "Total", "Handled by"]].concat(list.map(function (o) {
+      var t = tsMs(o.createdAt);
+      return [istDate(t), istStr(t), String(o.id).slice(-4).toUpperCase(), o.table || "", o.status === "done" ? "Paid" : o.status, o.source === "staff" ? "Staff" : "Customer", o.name || "", o.phone || "", (o.items || []).map(function (l) { return l.q + " x " + l.n + (l.l ? " (" + l.l + ")" : ""); }).join(", "), Number(o.total) || 0, o.by || ""];
+    })), [12, 8, 8, 10, 11, 10, 16, 13, 50, 9, 14]);
+    sheet("Daily", [["Date", "Orders", "Paid", "Cancelled", "Sales"]].concat(S.days.map(function (d) { return [d.date, d.orders, d.paid, d.cancelled, d.sales]; })), [12, 9, 9, 10, 11]);
+    sheet("Top dishes", [["Dish", "Sold", "Sales"]].concat(S.dishes.map(function (d) { return [d.n, d.q, d.sales]; })), [30, 9, 11]);
+    sheet("Hours", [["Hour", "Orders", "Sales (paid)"]].concat(S.hours.map(function (h) { return [(h.h % 12 || 12) + (h.h < 12 ? " am" : " pm"), h.orders, h.sales]; })), [10, 9, 13]);
+    sheet("Tables", [["Table", "Paid orders", "Sales"]].concat(S.tables.map(function (t) { return [t.table, t.orders, t.sales]; })), [14, 12, 11]);
+    sheet("Staff", [["Handled by", "Orders", "Sales (paid)"]].concat(S.staff.map(function (t) { return [t.by, t.orders, t.sales]; })), [18, 9, 13]);
+    XL.writeFile(wb, "BrandBoostStudio_" + RID + "_" + a + "_to_" + b + ".xlsx");
+    toast("Excel downloaded (" + list.length + " orders)");
+  } catch (e) { err.textContent = e && e.message === "xlsx" ? "Could not load the Excel tool. Check your internet and try again." : "Could not load the orders. Try again."; err.hidden = false; }
+  btn.disabled = false; btn.textContent = "Download Excel";
+});
+$("lgGo").addEventListener("click", async function () {
+  var fs = F.fs, box = $("lgList"); $("lgGo").disabled = true; box.textContent = "Loading...";
+  try {
+    var snap = await fs.getDocs(fs.query(fs.collection(F.db, "restaurants", RID, "log"), fs.orderBy("at", "desc"), fs.limit(50)));
+    box.innerHTML = snap.docs.length ? snap.docs.map(function (d) {
+      var o = d.data(), t = tsMs(o.at);
+      return '<div style="padding:8px 0;border-bottom:1px solid var(--line)"><span class="muted">' + esc(fmtDate(t)) + " " + esc(istStr(t)) + " · " + esc(o.by) + " (" + esc(o.role) + ")</span><br>" + esc(o.text) + "</div>";
+    }).join("") : '<p class="muted">Nothing logged yet.</p>';
+  } catch (e) { box.innerHTML = '<p class="err">Could not load the log.</p>'; }
+  $("lgGo").disabled = false; $("lgGo").textContent = "Refresh activity log";
+});
+// One line in the log for a change made here. Only when Pro is on.
+function logP(act, text) {
+  if (!restaurant || !proStatus(restaurant).on) return Promise.resolve();
+  return F.fs.setDoc(F.fs.doc(F.fs.collection(F.db, "restaurants", RID, "log")), logEntry(F.fs, { by: me ? me.name : (user && user.email ? user.email.split("@")[0] : "owner"), role: me ? "manager" : "owner", act: act, text: text })).catch(function () {});
+}
 
 function drawSub(st) {
   var b = $("subBanner"), card = $("subCard");
@@ -881,7 +1201,7 @@ $("cats").addEventListener("change", function (e) {
   var c = e.target.closest('[data-act="avail"]');
   if (!c) return;
   var sid = c.dataset.id, sold = !c.checked;
-  run(Promise.all([F.fs.updateDoc(dRef(sid), { sold: sold }), publish(items.map(function (x) { return x.id === sid ? Object.assign({}, x, { sold: sold }) : x; }))]), c.checked ? "Marked available" : "Marked sold out");
+  run(Promise.all([logP("menu", (((items.filter(function (x) { return x.id === sid; })[0]) || {}).n || "Dish") + (sold ? " marked sold out" : " marked available")), F.fs.updateDoc(dRef(sid), { sold: sold }), publish(items.map(function (x) { return x.id === sid ? Object.assign({}, x, { sold: sold }) : x; }))]), c.checked ? "Marked available" : "Marked sold out");
 });
 
 $("saveR").addEventListener("click", function () {
@@ -927,6 +1247,14 @@ function openItem(id, cat) {
   $("iName").value = it ? it.n : "";
   $("iDesc").value = it ? (it.d || "") : "";
   $("iTag").value = it ? (it.t || "") : "";
+  var pro = isPremium(restaurant) && proStatus(restaurant).on;
+  $("pairBox").hidden = !pro;
+  if (pro) {
+    var opts = '<option value="">None</option>' + items.filter(function (x) { return x.id !== id; }).map(function (x) { return '<option value="' + esc(x.id) + '">' + esc(x.n) + "</option>"; }).join("");
+    $("iPair1").innerHTML = opts; $("iPair2").innerHTML = opts;
+    var pr = (it && it.pair) || [];
+    $("iPair1").value = pr[0] || ""; $("iPair2").value = pr[1] || "";
+  }
   prices = it && it.p && it.p.length ? it.p.map(function (x) { return { l: x.l || "", v: x.v }; }) : [{ l: "", v: "" }];
   renderPrices();
   $("itemErr").hidden = true;
@@ -944,7 +1272,7 @@ $("delItem").addEventListener("click", async function () {
   }
   resetDel();
   var did = editing.id;
-  if (await run(Promise.all([F.fs.deleteDoc(dRef(did)), publish(items.filter(function (x) { return x.id !== did; }))]), "Dish deleted")) $("dlgItem").close();
+  if (await run(Promise.all([logP("menu", "Deleted dish " + (((items.filter(function (x) { return x.id === did; })[0]) || {}).n || "")), F.fs.deleteDoc(dRef(did)), publish(items.filter(function (x) { return x.id !== did; }))]), "Dish deleted")) $("dlgItem").close();
 });
 $("fItem").addEventListener("submit", async function (e) {
   e.preventDefault();
@@ -958,10 +1286,15 @@ $("fItem").addEventListener("submit", async function (e) {
   var old = editing.id ? items.filter(function (x) { return x.id === editing.id; })[0] : null;
   var order = old ? (old.order || 0) : items.reduce(function (m, o) { return Math.max(m, o.order || 0); }, -1) + 1;
   var data = { cat: $("iCat").value, n: n, d: $("iDesc").value.trim(), p: p, t: $("iTag").value, sold: old ? !!old.sold : false, order: order };
+  if (isPremium(restaurant) && proStatus(restaurant).on) {
+    data.pair = [$("iPair1").value, $("iPair2").value].filter(function (v, i, a) { return v && a.indexOf(v) === i; });
+  } else if (old && old.pair) data.pair = old.pair;
   var ref = editing.id ? dRef(editing.id) : F.fs.doc(F.fs.collection(F.db, "restaurants", RID, "items"));
   var rec = Object.assign({ id: ref.id }, data);
   var next = items.filter(function (x) { return x.id !== ref.id; }).concat([rec]);
-  if (await run(Promise.all([F.fs.setDoc(ref, data), publish(next)]), "Saved")) $("dlgItem").close();
+  var ptxt = function (arr) { return (arr || []).map(function (x) { return (x.l ? x.l + " " : "") + rupees(x.v); }).join(" / "); };
+  var logTxt = !old ? "Added dish " + n + " (" + ptxt(p) + ")" : (ptxt(old.p) !== ptxt(p) ? "Price of " + n + " changed: " + ptxt(old.p) + " to " + ptxt(p) : "Edited dish " + n);
+  if (await run(Promise.all([logP("menu", logTxt), F.fs.setDoc(ref, data), publish(next)]), "Saved")) $("dlgItem").close();
 });
 
 // ---------- category sheet

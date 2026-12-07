@@ -119,6 +119,16 @@ body.role-kitchen .ord li span:last-child, body.role-kitchen .ord footer b, body
 body.role-kitchen .ord footer { justify-content: flex-start; }
 body.role-kitchen .ord p.muted { display: none; }
 .rolebadge { font-weight: 800; font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; padding: 3px 9px; border-radius: 999px; background: var(--saffron); color: var(--on-saffron); }
+.sg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
+.sg > div { background: var(--surface); border: 1.5px solid var(--line); border-radius: 14px; padding: 10px; text-align: center; }
+.sg b { display: block; font-family: var(--font-display); font-size: 1.35rem; }
+.sg span { font-size: .78rem; color: var(--muted); }
+.bar { display: flex; align-items: center; gap: 8px; margin: 6px 0; font-size: .9rem; }
+.bar i { display: block; height: 12px; border-radius: 6px; background: var(--saffron); min-width: 3px; }
+.bar em { font-style: normal; color: var(--muted); font-size: .8rem; white-space: nowrap; }
+.hrs { display: flex; align-items: flex-end; gap: 3px; height: 70px; margin-top: 8px; }
+.hrs i { flex: 1; background: var(--saffron); border-radius: 3px 3px 0 0; min-height: 2px; opacity: .85; }
+.hrs i.top { background: var(--bar); opacity: 1; }
 .calls { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; }
 .callc { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; background: var(--saffron); color: var(--on-saffron); font-weight: 700; animation: callpulse 1s ease-in-out infinite; }
 .callc .w { flex: 1; min-width: 0; }
@@ -143,6 +153,7 @@ body.role-kitchen .ord p.muted { display: none; }
   #receipt .r { display: flex; justify-content: space-between; gap: 6px; }
   #receipt .tot2 { font-weight: bold; font-size: 14px; }
 }
+.late { margin: 6px 0; padding: 6px 10px; border-radius: 10px; background: #fde4e1; color: #8a1c10; font-weight: 700; font-size: .85rem; }
 </style>
 </head>
 <body>
@@ -188,6 +199,7 @@ body.role-kitchen .ord p.muted { display: none; }
         <button class="tabbtn" role="tab" id="tOrders" data-tab="orders" aria-selected="true">Orders<span class="badge" id="newCount" hidden>0</span></button>
         <button class="tabbtn" role="tab" id="tNew" data-tab="new" aria-selected="false">New order</button>
         <button class="tabbtn" role="tab" id="tStamps" data-tab="stamps" aria-selected="false">Stamps</button>
+        <button class="tabbtn" role="tab" id="tToday" data-tab="today" aria-selected="false" hidden>Summary</button>
       </div>
 
       <main>
@@ -224,6 +236,19 @@ body.role-kitchen .ord p.muted { display: none; }
           </div>
         </section>
 
+        <section id="paneToday" hidden>
+          <div class="card" style="margin-top:12px">
+            <h2 style="font-family:var(--font-display);font-weight:800;font-size:1.3rem">Daily summary</h2>
+            <p class="muted">Pick a day and tap Show. It reads that day's orders once, so it costs about one read per order.</p>
+            <form id="sumForm" style="display:flex;gap:8px;flex-wrap:wrap" novalidate>
+              <input id="sumDate" type="date" style="flex:1;min-width:170px" aria-label="Day">
+              <button class="btn primary" type="submit" id="sumGo">Show</button>
+            </form>
+            <p id="sumErr" class="err" role="alert" hidden></p>
+            <div id="sumOut"></div>
+          </div>
+        </section>
+
         <section id="paneStamps" hidden>
           <div class="card" style="margin-top:12px">
             <h2 style="font-family:var(--font-display);font-weight:800;font-size:1.3rem">Loyalty stamps</h2>
@@ -252,7 +277,7 @@ body.role-kitchen .ord p.muted { display: none; }
 
 <script type="module">
 import { RID, start, HAS_R, routeByEmail } from "./firebase-config.js";
-import { proStatus, isPremium, subStatus, rupees, normPhone, orderCode, fmtTime, safeImg, cleanTable, PAY_WHATSAPP, stampState } from "./shared.js";
+import { istDate, dayRange, summarize, summaryText, busiestHour, hourLabel, logEntry, proStatus, isPremium, subStatus, rupees, normPhone, orderCode, fmtTime, safeImg, cleanTable, PAY_WHATSAPP, stampState } from "./shared.js";
 
 var $ = function (id) { return document.getElementById(id); };
 function esc(t) {
@@ -506,6 +531,8 @@ function draw() {
     return gate('<h2>Orders and reception are part of Premium</h2><p class="muted">Customers order from their table, you see every order live and print receipts. Ask Brand Boost Studio to upgrade your plan.</p><a class="btn primary" style="align-self:flex-start" target="_blank" rel="noopener" href="' + esc(wa) + '">Ask to upgrade on WhatsApp</a>');
   }
   $("gate").hidden = true; $("work").hidden = false;
+  $("tToday").hidden = !canSummary();
+  if (tab === "today" && !canSummary()) document.getElementById("tOrders").click();
   drawOrders(); drawPos(); $("stampInfo").textContent = loyaltyOn()
     ? "A stamp is added automatically when you mark an order paid and it has a mobile number. " + rest.loyalty.goal + " stamps = " + (rest.loyalty.reward || "a reward") + "." + (stampDays() ? " Stamps expire after " + stampDays() + " days without a new stamp." : "")
     : "Loyalty stamps are switched off. Turn them on in your menu panel.";
@@ -518,8 +545,15 @@ function priceMismatch(o) {
     return !(it.p || []).some(function (p) { return Number(p.v) === Number(l.v) && (p.l || "") === (l.l || ""); });
   });
 }
+// Pro: orders waiting too long (new over 8 min, preparing over 25 min)
+var LATE = { "new": 8, preparing: 25 }, lateSeen = {};
+function lateMin(o) {
+  if (!rest || !proStatus(rest).on || !LATE[o.status]) return 0;
+  var m = Math.floor((Date.now() - ms(o.createdAt)) / 60000);
+  return m >= LATE[o.status] ? m : 0;
+}
 function orderHTML(o) {
-  var t = ms(o.createdAt);
+  var t = ms(o.createdAt), lm = lateMin(o);
   var lines = (o.items || []).map(function (l) {
     return "<li><span>" + l.q + " × " + esc(l.n) + (l.l ? " (" + esc(l.l) + ")" : "") + "</span><span>" + rupees(l.q * l.v) + "</span></li>";
   }).join("");
@@ -532,11 +566,18 @@ function orderHTML(o) {
   var end = o.status === "done" ? "Paid" : (o.status === "cancelled" ? "Cancelled" : "");
   return '<article class="ord ' + esc(o.status) + '" data-id="' + esc(o.id) + '">' +
     '<header><span class="code">#' + esc(orderCode(o.id)) + '</span><span class="tbl">' + esc(o.table) + '</span><span class="src">' + (o.source === "staff" ? "Staff" : "Customer") + "</span><time>" + fmtTime(t) + " · " + ago(t) + "</time></header>" +
+    (lm ? '<p class="late">⏰ Waiting ' + lm + " min" + (o.status === "new" ? " - not started yet" : " - still preparing") + "</p>" : "") +
     (who ? '<p class="muted">' + who + "</p>" : "") +
     "<ul>" + lines + "</ul>" +
     (o.note ? '<p class="nt">Note: ' + esc(o.note) + "</p>" : "") +
     (priceMismatch(o) ? '<p class="warn">A price here differs from the current menu. Check before collecting.</p>' : "") +
     "<footer><b>" + rupees(o.total) + "</b>" + (end ? '<span class="muted">' + end + "</span>" : "") + acts + (kit ? "" : '<button class="btn small ghost" data-a="print">Print</button>') + "</footer></article>";
+}
+function lateCheck() {
+  var fresh = orders.filter(function (o) { return lateMin(o) && !lateSeen[o.id + o.status]; });
+  if (!fresh.length) return;
+  fresh.forEach(function (o) { lateSeen[o.id + o.status] = 1; });
+  beep("call"); toast(fresh.length + " order" + (fresh.length > 1 ? "s are" : " is") + " waiting too long", true);
 }
 function drawOrders() {
   var by = { "new": [], preparing: [], ready: [], done: [] };
@@ -545,6 +586,7 @@ function drawOrders() {
   var paid = orders.filter(function (o) { return o.status === "done"; });
   var sum = paid.reduce(function (t, o) { return t + Number(o.total); }, 0);
   $("sum").innerHTML = '<div><b>' + orders.filter(function (o) { return o.status !== "cancelled"; }).length + '</b><span class="muted">orders, last 24 hours</span></div><div><b>' + rupees(sum) + '</b><span class="muted">paid</span></div>';
+  lateCheck();
   var n = by["new"].length;
   $("newCount").hidden = !n; $("newCount").textContent = n;
   document.title = (n ? "(" + n + ") " : "") + "Orders and reception";
@@ -569,6 +611,46 @@ $("stages").addEventListener("click", function (e) {
   if (a === "cancelled" && !confirm("Cancel order #" + orderCode(o.id) + "?")) return;
   setStatus(o, a);
 });
+function canSummary() { return !!rest && proStatus(rest).on && (!me || me.role === "manager"); }
+// Pro: one line in the activity log for each change, written in the same batch as the change.
+function logB(b, act, text) {
+  if (!rest || !proStatus(rest).on) return;
+  b.set(F.fs.doc(F.fs.collection(F.db, "restaurants", RID, "log")), logEntry(F.fs, { by: byName(), role: me ? me.role : "owner", act: act, text: text }));
+}
+var lastSum = null;
+$("sumDate").value = istDate(Date.now());
+$("sumForm").addEventListener("submit", async function (e) {
+  e.preventDefault();
+  var err = $("sumErr"); err.hidden = true;
+  var d = $("sumDate").value; if (!d) { err.textContent = "Pick a day."; err.hidden = false; return; }
+  var r = dayRange(d), fs = F.fs; $("sumGo").disabled = true; $("sumOut").innerHTML = '<p class="muted">Loading...</p>';
+  try {
+    var q = fs.query(fs.collection(F.db, "restaurants", RID, "orders"), fs.where("createdAt", ">=", fs.Timestamp.fromMillis(r.start)), fs.where("createdAt", "<", fs.Timestamp.fromMillis(r.end)), fs.orderBy("createdAt", "asc"), fs.limit(1000));
+    var snap = await fs.getDocs(q);
+    var sum = summarize(snap.docs.map(function (x) { return x.data(); }));
+    lastSum = { sum: sum, label: new Date(r.start).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" }) };
+    drawSummary();
+  } catch (x) { $("sumOut").innerHTML = ""; err.textContent = "Could not load the orders. Try again."; err.hidden = false; }
+  $("sumGo").disabled = false;
+});
+function drawSummary() {
+  var S = lastSum.sum, max = S.dishes.length ? S.dishes[0].q : 1, hm = Math.max.apply(null, S.hours.map(function (x) { return x.orders; }).concat([1])), bh = busiestHour(S);
+  $("sumOut").innerHTML = '<p style="margin-top:12px"><b>' + esc(lastSum.label) + '</b></p>' +
+    '<div class="sg"><div><b>' + S.orders + '</b><span>orders</span></div><div><b>' + rupees(S.sales) + '</b><span>sales (paid)</span></div><div><b>' + rupees(S.avg) + '</b><span>average bill</span></div></div>' +
+    '<p class="muted" style="margin-top:8px">Paid ' + S.paid + (S.open ? " · still open " + S.open : "") + (S.cancelled ? " · cancelled " + S.cancelled : "") + '</p>' +
+    (S.dishes.length ? '<h3 style="margin-top:14px">Top dishes</h3>' + S.dishes.slice(0, 5).map(function (d) { return '<div class="bar"><span style="min-width:110px;max-width:42%">' + esc(d.n) + '</span><i style="width:' + Math.max(4, Math.round(d.q / max * 100)) + 'px;max-width:46%"></i><em>' + d.q + ' sold</em></div>'; }).join("") : "") +
+    (S.orders ? '<h3 style="margin-top:14px">Orders by hour</h3><div class="hrs" aria-hidden="true">' + S.hours.map(function (x) { return '<i class="' + (bh && x.h === bh.h ? "top" : "") + '" style="height:' + Math.round(x.orders / hm * 100) + '%" title="' + hourLabel(x.h) + ': ' + x.orders + '"></i>'; }).join("") + '</div>' + (bh ? '<p class="muted">Busiest hour: ' + hourLabel(bh.h) + " to " + hourLabel((bh.h + 1) % 24) + "</p>" : "") : '<p class="empty">No orders on this day.</p>') +
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:14px"><button class="btn primary" type="button" id="sumWa">Send on WhatsApp</button><button class="btn" type="button" id="sumPrint">Print</button></div>';
+}
+$("sumOut").addEventListener("click", function (e) {
+  if (!lastSum) return;
+  var text = summaryText(lastSum.sum, (rest && rest.name) || RID, lastSum.label);
+  if (e.target.closest("#sumWa")) window.open("https://wa.me/?text=" + encodeURIComponent(text), "_blank", "noopener");
+  if (e.target.closest("#sumPrint")) {
+    var w = window.open("", "_blank"); if (!w) return;
+    w.document.open(); w.document.write('<!doctype html><meta charset="utf-8"><title>Daily summary</title><pre style="font:16px/1.6 system-ui,sans-serif;white-space:pre-wrap;padding:20px">' + esc(text) + '</pre><script>window.print()<\/script>'); w.document.close();
+  }
+});
 function byName() { return String(me ? me.name : (user && user.email ? user.email.split("@")[0] : "owner")).slice(0, 30); }
 async function setStatus(o, status) {
   var fs = F.fs, b = fs.writeBatch(F.db);
@@ -585,6 +667,7 @@ async function setStatus(o, status) {
   } else {
     b.update(oRef(o.id), { status: status, by: byName() });
   }
+  logB(b, "order", "Order #" + orderCode(o.id) + " (" + (o.table || "") + ", " + rupees(o.total) + ") " + (status === "done" ? "paid" : status === "cancelled" ? "cancelled" : status === "preparing" ? "started preparing" : status === "ready" ? "marked ready" : status));
   await run(b.commit(), status === "done" ? "Paid. Order done." : (status === "cancelled" ? "Order cancelled" : "Updated"));
 }
 
@@ -594,7 +677,7 @@ document.querySelector(".tabs").addEventListener("click", function (e) {
   if (!b) return;
   tab = b.dataset.tab;
   Array.prototype.forEach.call(document.querySelectorAll(".tabbtn"), function (x) { x.setAttribute("aria-selected", String(x === b)); });
-  $("paneOrders").hidden = tab !== "orders"; $("paneNew").hidden = tab !== "new"; $("paneStamps").hidden = tab !== "stamps";
+  $("paneOrders").hidden = tab !== "orders"; $("paneNew").hidden = tab !== "new"; $("paneStamps").hidden = tab !== "stamps"; $("paneToday").hidden = tab !== "today";
   if (tab === "orders") drawOrders();
 });
 
@@ -655,6 +738,7 @@ async function placeStaff(print) {
   if (paid) data.paidAt = fs.serverTimestamp();
   var b = fs.writeBatch(F.db);
   b.set(ref, data);
+  logB(b, "order", "Placed order #" + orderCode(ref.id) + " (" + table + ", " + rupees(total) + ")" + (paid ? " paid" : ""));
   if (stamp) {
     var l;
     try { l = await stampWrite(phone); } catch (x) { l = { phone: phone, stamps: fs.increment(1), updatedAt: fs.serverTimestamp() }; }
