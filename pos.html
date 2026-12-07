@@ -115,6 +115,10 @@ th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line
 th { color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; }
 
 #toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translate(-50%, 20px); opacity: 0; pointer-events: none; background: var(--ink); color: var(--bg); font-weight: 600; font-size: 0.92rem; padding: 11px 18px; border-radius: 999px; max-width: 90vw; text-align: center; transition: opacity 0.2s, transform 0.2s; z-index: 50; }
+body.role-kitchen .ord li span:last-child, body.role-kitchen .ord footer b, body.role-kitchen #sum { display: none; }
+body.role-kitchen .ord footer { justify-content: flex-start; }
+body.role-kitchen .ord p.muted { display: none; }
+.rolebadge { font-weight: 800; font-size: .72rem; text-transform: uppercase; letter-spacing: .06em; padding: 3px 9px; border-radius: 999px; background: var(--saffron); color: var(--on-saffron); }
 .calls { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; }
 .callc { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; background: var(--saffron); color: var(--on-saffron); font-weight: 700; animation: callpulse 1s ease-in-out infinite; }
 .callc .w { flex: 1; min-width: 0; }
@@ -153,6 +157,13 @@ th { color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: u
     <div><label for="lPass">Password</label><input id="lPass" type="password" autocomplete="current-password" required></div>
     <p id="loginErr" class="err" role="alert" hidden></p>
     <button id="loginBtn" class="btn primary" type="submit">Log in</button>
+  </form>
+  <form id="fPass" class="card" novalidate style="margin-top:14px">
+    <h2 style="font-family:var(--font-display);font-weight:800;font-size:1.2rem">Staff? Use your passcode</h2>
+    <p class="muted">Your manager gave you a passcode. Type it here. No email needed.</p>
+    <div><label for="pCode">Passcode</label><input id="pCode" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
+    <p id="passErr" class="err" role="alert" hidden></p>
+    <button id="passBtn" class="btn primary" type="submit">Enter</button>
   </form>
 </div>
 
@@ -241,7 +252,7 @@ th { color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: u
 
 <script type="module">
 import { RID, start, HAS_R, routeByEmail } from "./firebase-config.js";
-import { isPremium, subStatus, rupees, normPhone, orderCode, fmtTime, safeImg, cleanTable, PAY_WHATSAPP, stampState } from "./shared.js";
+import { proStatus, isPremium, subStatus, rupees, normPhone, orderCode, fmtTime, safeImg, cleanTable, PAY_WHATSAPP, stampState } from "./shared.js";
 
 var $ = function (id) { return document.getElementById(id); };
 function esc(t) {
@@ -254,6 +265,23 @@ var F = null, user = null, rest = null, items = [], orders = [];
 var ready = { r: false, i: false, o: false };
 var unsubs = [], firstOrders = true, soundOn = false, audio = null, calls = [], firstCalls = true;
 var posCat = "", posLines = {}, tab = "orders", denied = false;
+// me is null for an owner or the agency (email login). For a person who typed a passcode it holds { pid, name, role, tables }.
+var me = null, ordersAll = [], tableSet = null;
+function parseTables(t) {
+  var set = {}, any = false;
+  String(t || "").split(",").forEach(function (part) {
+    var m = part.trim().match(/^(\d+)\s*-\s*(\d+)$/);
+    if (m) { for (var i = +m[1]; i <= Math.min(+m[2], 200); i++) { set[i] = 1; any = true; } }
+    else if (/^\d+$/.test(part.trim())) { set[+part.trim()] = 1; any = true; }
+  });
+  return any ? set : null;
+}
+function tableAllowed(label) {
+  if (!me || me.role !== "waiter" || !tableSet) return true;
+  var m = String(label || "").match(/(\d+)/);
+  return m ? !!tableSet[+m[1]] : true;
+}
+function isIn() { return !!user && (!!user.email || !!me); }
 
 // ---------- helpers
 function toast(msg, bad) {
@@ -312,9 +340,10 @@ function onUser(u) {
   $("login").hidden = !!u || false;
   $("app").hidden = !u;
   unsubs.forEach(function (f) { f(); }); unsubs = [];
-  ready = { r: false, i: false, o: false }; rest = null; items = []; orders = []; calls = []; firstCalls = true; firstOrders = true; denied = false;
-  // a customer's anonymous visit on this device is not a staff login
-  if (u && !u.email) { $("login").hidden = false; $("app").hidden = true; return; }
+  ready = { r: false, i: false, o: false }; rest = null; items = []; orders = []; ordersAll = []; calls = []; firstCalls = true; firstOrders = true; denied = false; me = null; tableSet = null;
+  document.body.className = document.body.className.replace(/role-\w+/g, "").trim();
+  // an anonymous visit is either a customer's phone or a staff member who typed a passcode earlier
+  if (u && !u.email) { personInit(u); return; }
   if (u && !HAS_R) { $("login").hidden = true; $("app").hidden = true; routeByEmail(F, u.email, "pos.html"); return; }
   if (u) {
     $("who").textContent = u.email + "  |  " + RID;
@@ -323,6 +352,44 @@ function onUser(u) {
     subscribe();
   }
 }
+async function personInit(u) {
+  $("login").hidden = true; $("app").hidden = true;
+  if (!HAS_R) { $("login").hidden = false; return; }
+  try {
+    var fs = F.fs, r = await fs.getDoc(fs.doc(F.db, "restaurants", RID, "roles", u.uid));
+    if (r.exists()) {
+      var pid = r.data().pid, p = await fs.getDoc(fs.doc(F.db, "restaurants", RID, "staff", pid));
+      if (p.exists()) { me = { pid: pid, name: p.data().name, role: p.data().role, tables: p.data().tables || "" }; }
+    }
+  } catch (x) { me = null; }
+  if (user !== u) return;
+  if (!me) { $("login").hidden = false; return; }
+  tableSet = parseTables(me.tables);
+  document.body.classList.add("role-" + me.role);
+  $("app").hidden = false;
+  $("who").innerHTML = '<span class="rolebadge">' + esc(me.role) + "</span> " + esc(me.name);
+  $("viewLink").href = "index.html?r=" + RID + "&fresh=1";
+  $("panelLink").hidden = true;
+  if (me.role === "kitchen") { $("tNew").hidden = true; $("tStamps").hidden = true; }
+  subscribe();
+}
+$("fPass").addEventListener("submit", async function (e) {
+  e.preventDefault();
+  var err = $("passErr"), code = $("pCode").value.trim().toUpperCase(); err.hidden = true;
+  if (!HAS_R) { err.textContent = "Open the Orders link your manager gave you. It has the cafe name in it."; err.hidden = false; return; }
+  if (!/^[A-Z0-9]{6,12}$/.test(code)) { err.textContent = "The passcode is 6 to 12 letters or digits."; err.hidden = false; return; }
+  var btn = $("passBtn"); btn.disabled = true;
+  try {
+    var fs = F.fs;
+    if (!F.auth.currentUser) await F.authMod.signInAnonymously(F.auth);
+    var p = await fs.getDoc(fs.doc(F.db, "restaurants", RID, "staff", code));
+    if (!p.exists()) throw { code: "wrong" };
+    await fs.setDoc(fs.doc(F.db, "restaurants", RID, "roles", F.auth.currentUser.uid), { pid: code, createdAt: fs.serverTimestamp() });
+    $("pCode").value = "";
+    onUser(F.auth.currentUser);
+  } catch (x) { err.textContent = x && x.code === "wrong" ? "That passcode is not right." : "Could not log in. Check the passcode and your internet."; err.hidden = false; }
+  btn.disabled = false;
+});
 $("fLogin").addEventListener("submit", async function (e) {
   e.preventDefault();
   var err = $("loginErr"); err.hidden = true;
@@ -331,7 +398,10 @@ $("fLogin").addEventListener("submit", async function (e) {
   catch (x) { err.textContent = authMsg(x); err.hidden = false; }
   btn.disabled = false;
 });
-$("signOut").addEventListener("click", function () { F.authMod.signOut(F.auth); });
+$("signOut").addEventListener("click", async function () {
+  try { if (me) await F.fs.deleteDoc(F.fs.doc(F.db, "restaurants", RID, "roles", user.uid)); } catch (x) {}
+  F.authMod.signOut(F.auth);
+});
 
 var legacyTried = false;
 function subscribe() {
@@ -356,21 +426,23 @@ function subscribe() {
   unsubs.push(fs.onSnapshot(q, function (s) {
     var fresh = 0;
     if (!firstOrders) s.docChanges().forEach(function (c) {
-      if (c.type === "added") { var d = c.doc.data(); if (d.status === "new" && d.source === "customer") fresh++; }
+      if (c.type === "added") { var d = c.doc.data(); if (d.status === "new" && d.source === "customer" && tableAllowed(d.table)) fresh++; }
     });
     firstOrders = false;
-    orders = s.docs.map(function (d) { var o = d.data(); o.id = d.id; return o; });
+    ordersAll = s.docs.map(function (d) { var o = d.data(); o.id = d.id; return o; });
+    orders = ordersAll.filter(function (o) { return tableAllowed(o.table); });
     ready.o = true; denied = false;
     if (fresh) { beep("order"); toast(fresh === 1 ? "New order!" : fresh + " new orders!"); }
     draw();
   }, function () { denied = true; ready.o = true; draw(); }));
   // Call-waiter / ask-for-bill taps: only the open ones are listened to (a few reads per tap).
+  if (me && me.role === "kitchen") return;
   var cq = fs.query(fs.collection(F.db, "restaurants", RID, "calls"), fs.where("status", "==", "new"), fs.limit(30));
   unsubs.push(fs.onSnapshot(cq, function (s) {
     var fresh = 0;
-    if (!firstCalls) s.docChanges().forEach(function (c) { if (c.type === "added") fresh++; });
+    if (!firstCalls) s.docChanges().forEach(function (c) { if (c.type === "added" && tableAllowed(c.doc.data().table)) fresh++; });
     firstCalls = false;
-    calls = s.docs.map(function (d) { var o = d.data(); o.id = d.id; return o; });
+    calls = s.docs.map(function (d) { var o = d.data(); o.id = d.id; return o; }).filter(function (c) { return tableAllowed(c.table); });
     drawCalls();
     if (fresh) { beep("call"); toast("A table needs you!", true); }
   }, function () {}));
@@ -422,12 +494,13 @@ $("soundBtn").addEventListener("click", function () {
 // ---------- drawing
 function gate(html) { var g = $("gate"); g.innerHTML = html; g.hidden = false; $("work").hidden = true; }
 function draw() {
-  if (!user || !user.email || !ready.r || !ready.o) return;
+  if (!isIn() || !ready.r || !ready.o) return;
   if (!rest) return gate('<h2>Cafe not found</h2><p class="muted">Check the link, or ask Brand Boost Studio.</p>');
   $("ttl").textContent = (rest.name || "Cafe") + " · Orders";
   if (denied) return gate('<h2>This login is not allowed</h2><p class="muted">Log out and use the email that is listed as an owner of this cafe.</p>');
   var st = subStatus(rest.sub);
   if (st.state === "locked") return gate('<h2>Your plan is switched off</h2><p class="muted">Open the menu panel to see how to pay and switch it back on.</p>');
+  if (me && !proStatus(rest).on) return gate('<h2>Staff logins are paused</h2><p class="muted">Ask the owner to renew Pro, or ask them to log in with their email.</p>');
   if (!isPremium(rest)) {
     var wa = "https://wa.me/" + PAY_WHATSAPP + "?text=" + encodeURIComponent("Hi Brand Boost Studio, I would like to upgrade " + (rest.name || RID) + " (" + RID + ") to Premium.");
     return gate('<h2>Orders and reception are part of Premium</h2><p class="muted">Customers order from their table, you see every order live and print receipts. Ask Brand Boost Studio to upgrade your plan.</p><a class="btn primary" style="align-self:flex-start" target="_blank" rel="noopener" href="' + esc(wa) + '">Ask to upgrade on WhatsApp</a>');
@@ -451,8 +524,9 @@ function orderHTML(o) {
     return "<li><span>" + l.q + " × " + esc(l.n) + (l.l ? " (" + esc(l.l) + ")" : "") + "</span><span>" + rupees(l.q * l.v) + "</span></li>";
   }).join("");
   var who = [o.name, o.phone].filter(Boolean).map(esc).join(" · ");
-  var acts = "";
-  if (o.status === "new") acts = '<button class="btn small primary" data-a="preparing">Start preparing</button><button class="btn small danger" data-a="cancelled">Cancel</button>';
+  var acts = "", kit = me && me.role === "kitchen";
+  if (kit) { if (o.status === "new") acts = '<button class="btn small primary" data-a="preparing">Start preparing</button>'; else if (o.status === "preparing") acts = '<button class="btn small primary" data-a="ready">Mark ready</button>'; }
+  else if (o.status === "new") acts = '<button class="btn small primary" data-a="preparing">Start preparing</button><button class="btn small danger" data-a="cancelled">Cancel</button>';
   else if (o.status === "preparing") acts = '<button class="btn small primary" data-a="ready">Mark ready</button><button class="btn small danger" data-a="cancelled">Cancel</button>';
   else if (o.status === "ready") acts = '<button class="btn small ok" data-a="done">Paid and done</button><button class="btn small danger" data-a="cancelled">Cancel</button>';
   var end = o.status === "done" ? "Paid" : (o.status === "cancelled" ? "Cancelled" : "");
@@ -462,7 +536,7 @@ function orderHTML(o) {
     "<ul>" + lines + "</ul>" +
     (o.note ? '<p class="nt">Note: ' + esc(o.note) + "</p>" : "") +
     (priceMismatch(o) ? '<p class="warn">A price here differs from the current menu. Check before collecting.</p>' : "") +
-    "<footer><b>" + rupees(o.total) + "</b>" + (end ? '<span class="muted">' + end + "</span>" : "") + acts + '<button class="btn small ghost" data-a="print">Print</button></footer></article>';
+    "<footer><b>" + rupees(o.total) + "</b>" + (end ? '<span class="muted">' + end + "</span>" : "") + acts + (kit ? "" : '<button class="btn small ghost" data-a="print">Print</button>') + "</footer></article>";
 }
 function drawOrders() {
   var by = { "new": [], preparing: [], ready: [], done: [] };
@@ -495,10 +569,11 @@ $("stages").addEventListener("click", function (e) {
   if (a === "cancelled" && !confirm("Cancel order #" + orderCode(o.id) + "?")) return;
   setStatus(o, a);
 });
+function byName() { return String(me ? me.name : (user && user.email ? user.email.split("@")[0] : "owner")).slice(0, 30); }
 async function setStatus(o, status) {
   var fs = F.fs, b = fs.writeBatch(F.db);
   if (status === "done") {
-    var data = { status: "done", paid: true, paidAt: fs.serverTimestamp() };
+    var data = { status: "done", paid: true, paidAt: fs.serverTimestamp(), by: byName() };
     var phone = normPhone(o.phone);
     if (loyaltyOn() && phone && !o.stamped) {
       data.stamped = true;
@@ -508,7 +583,7 @@ async function setStatus(o, status) {
     }
     b.update(oRef(o.id), data);
   } else {
-    b.update(oRef(o.id), { status: status });
+    b.update(oRef(o.id), { status: status, by: byName() });
   }
   await run(b.commit(), status === "done" ? "Paid. Order done." : (status === "cancelled" ? "Order cancelled" : "Updated"));
 }

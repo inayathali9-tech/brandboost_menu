@@ -50,6 +50,28 @@ export function addMonths(ms, n) {
 }
 
 // none: no plan set, never locks. active: paid. grace: overdue but still live. locked: switched off.
+// Pro bundle (staff passcodes, reports, activity log, daily summary, customer offers, combos). Premium cafes only. Stored on the cafe as "pro" = { plan, paidUntil, paidOn, amount }. Only the agency can set it.
+export const PRO = { label: "Pro", monthly: 200, yearly: 2200 };
+export const PRO_FEATURES = [
+  "Staff logins with a passcode for each person: Manager, Waiter and Kitchen screens",
+  "Waiters see only their own tables",
+  "Excel report of orders, sales, top dishes and hours",
+  "Activity log: who cancelled, paid or changed what",
+  "Daily summary of sales you can send on WhatsApp",
+  "Customer list and offers on WhatsApp",
+  "Combo suggestions in the cart",
+  "Alerts for orders that wait too long"
+];
+export function proPrice(period) { return period === "yearly" ? PRO.yearly : PRO.monthly; }
+// "active", "grace" (paid period just ended, still works), "none" (never bought) or "off" (lapsed). Pro needs Premium.
+export function proStatus(rest, now) {
+  now = now == null ? Date.now() : now;
+  if (!rest || rest.tier !== "premium" || !rest.pro || !isFinite(Number(rest.pro.paidUntil))) return { state: "none", on: false };
+  var due = Number(rest.pro.paidUntil);
+  if (now <= due) return { state: "active", on: true, due: due, daysLeft: Math.ceil((due - now) / DAY) };
+  if (now <= due + GRACE_DAYS * DAY) return { state: "grace", on: true, due: due, daysLeft: Math.ceil((due + GRACE_DAYS * DAY - now) / DAY) };
+  return { state: "off", on: false, due: due };
+}
 export function subStatus(sub, now) {
   now = now == null ? Date.now() : now;
   if (!sub || !isFinite(Number(sub.paidUntil))) return { state: "none" };

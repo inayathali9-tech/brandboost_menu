@@ -192,6 +192,24 @@ dialog h2 { font-family: var(--font-display); font-weight: 800; font-size: 1.4re
   </form>
 </dialog>
 
+<dialog id="dlgPro">
+  <form id="fPro" novalidate>
+    <h2 id="prTitle">Pro bundle</h2>
+    <p class="muted" id="prState"></p>
+    <p class="muted">Pro works only on Premium cafes. It switches on staff passcodes, reports, activity log, daily summary, customer offers, combos and alerts.</p>
+    <fieldset class="opt" style="border:0;padding:0;display:flex;flex-direction:column;gap:8px">
+      <label><input type="radio" name="prPlan" value="monthly" checked> Monthly (<span id="prM"></span>)</label>
+      <label><input type="radio" name="prPlan" value="yearly"> Yearly (<span id="prY"></span>)</label>
+    </fieldset>
+    <p id="prErr" class="err" role="alert" hidden></p>
+    <div class="actions">
+      <button id="cancelPro" class="btn ghost" type="button">Close</button>
+      <button id="prOff" class="btn danger" type="button">Switch Pro off</button>
+      <button class="btn primary" type="submit">Mark paid and switch on</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="dlgInv">
   <form id="fInv" novalidate>
     <h2 id="ivTitle">Invoice</h2>
@@ -323,7 +341,7 @@ dialog h2 { font-family: var(--font-display); font-weight: 800; font-size: 1.4re
 <script type="module">
 import { start } from "./firebase-config.js";
 import { SAMPLE } from "./sample-menu.js";
-import { UPI_ID, PAY_WHATSAPP, TIERS, PERIODS, priceOf, tierOf, subStatus, nextDue, addMonths, endOfDay, fmtDate, rupees, menuItems } from "./shared.js";
+import { UPI_ID, PAY_WHATSAPP, PRO, proPrice, proStatus, TIERS, PERIODS, priceOf, tierOf, subStatus, nextDue, addMonths, endOfDay, fmtDate, rupees, menuItems } from "./shared.js";
 
 var $ = function (id) { return document.getElementById(id); };
 function esc(t) {
@@ -413,7 +431,7 @@ function subscribe() {
     ownersOk = true; ready.o = true; draw();
   }, function () { ownersOk = false; ready.o = true; draw(); }));
   unsubs.push(fs.onSnapshot(fs.collection(db, "restaurants"), function (s) {
-    cafes = s.docs.map(function (d) { return { id: d.id, name: d.data().name || d.id, sub: d.data().sub || null, tier: tierOf(d.data()), review: ((d.data().links || {}).review) || "", wa: ((d.data().links || {}).whatsapp) || "", chatbot: !!d.data().chatbot, games: d.data().games || null, sessionMins: d.data().sessionMins == null ? 120 : Number(d.data().sessionMins), cats: (d.data().categories || []).map(function (k) { return { id: k.id, name: k.name }; }), tableCodes: !!d.data().tableCodes, tables: parseInt(d.data().tables, 10) || 0 }; })
+    cafes = s.docs.map(function (d) { return { id: d.id, name: d.data().name || d.id, sub: d.data().sub || null, tier: tierOf(d.data()), review: ((d.data().links || {}).review) || "", wa: ((d.data().links || {}).whatsapp) || "", pro: d.data().pro || null, chatbot: !!d.data().chatbot, games: d.data().games || null, sessionMins: d.data().sessionMins == null ? 120 : Number(d.data().sessionMins), cats: (d.data().categories || []).map(function (k) { return { id: k.id, name: k.name }; }), tableCodes: !!d.data().tableCodes, tables: parseInt(d.data().tables, 10) || 0 }; })
       .sort(function (a, b) { return a.name.localeCompare(b.name); });
     ready.c = true; draw();
     loadViews(cafes.map(function (c) { return c.id; }).filter(function (id) { return viewsById[id] === undefined; }));
@@ -459,6 +477,7 @@ function draw() {
         '<button class="btn small" type="button" data-act="pics" data-id="' + esc(c.id) + '">Category photos</button>' +
         '<button class="btn small" type="button" data-act="extras" data-id="' + esc(c.id) + '">Extras' + ((c.chatbot || (c.games && (c.games.catch || c.games.memory || c.games.spin))) ? " (on)" : "") + "</button>" +
         '<button class="btn small" type="button" data-act="review" data-id="' + esc(c.id) + '">' + (c.review ? "Review link" : "Add review link") + "</button>" +
+        (c.tier === "premium" ? '<button class="btn small" type="button" data-act="pro" data-id="' + esc(c.id) + '">Pro' + (proStatus({ tier: c.tier, pro: c.pro }).on ? " (on)" : "") + "</button>" : "") +
         '<button class="btn small" type="button" data-act="copy" data-id="' + esc(c.id) + '">Copy menu link</button>' +
         (c.sub ? '<button class="btn small" type="button" data-act="remind" data-id="' + esc(c.id) + '">Payment reminder</button>' : "") +
         '<button class="btn small" type="button" data-act="invoice" data-id="' + esc(c.id) + '">Invoice</button>' +
@@ -482,6 +501,8 @@ $("cafes").addEventListener("click", async function (e) {
     openPaste(id);
   } else if (b.dataset.act === "codes") {
     openCodes(id);
+  } else if (b.dataset.act === "pro") {
+    openPro(id);
   } else if (b.dataset.act === "remind") {
     remind(id);
   } else if (b.dataset.act === "invoice") {
@@ -649,6 +670,28 @@ function remind(id) {
   window.open("https://wa.me/" + (d.length >= 11 && d.length <= 15 ? d : "") + "?text=" + encodeURIComponent(msg), "_blank", "noopener");
   if (!(d.length >= 11)) toast("No WhatsApp number saved for this cafe. Pick the contact in WhatsApp.");
 }
+var proFor = "";
+function openPro(id) {
+  var c = cafes.filter(function (x) { return x.id === id; })[0]; if (!c) return;
+  proFor = id; $("prTitle").textContent = "Pro bundle for " + c.name; $("prErr").hidden = true;
+  var st = proStatus({ tier: c.tier, pro: c.pro });
+  $("prState").textContent = st.state === "none" ? "Pro is not switched on." : (st.state === "off" ? "Pro ended on " + fmtDate(st.due) + "." : "Pro is on until " + fmtDate(st.due) + (st.state === "grace" ? " (in the 3 grace days)." : "."));
+  $("prM").textContent = rupees(PRO.monthly) + " a month"; $("prY").textContent = rupees(PRO.yearly) + " a year";
+  $("dlgPro").showModal();
+}
+$("cancelPro").addEventListener("click", function () { $("dlgPro").close(); });
+$("fPro").addEventListener("submit", async function (e) {
+  e.preventDefault();
+  var c = cafes.filter(function (x) { return x.id === proFor; })[0]; if (!c) return;
+  var plan = document.querySelector('input[name="prPlan"]:checked').value;
+  var cur = c.pro && isFinite(c.pro.paidUntil) ? { paidUntil: c.pro.paidUntil } : null;
+  var until = nextDue(cur, plan);
+  if (await run(F.fs.updateDoc(F.fs.doc(F.db, "restaurants", proFor), { pro: { plan: plan, paidUntil: until, paidOn: Date.now(), amount: proPrice(plan) } }), "Pro is on until " + fmtDate(until))) $("dlgPro").close();
+});
+$("prOff").addEventListener("click", async function () {
+  if (!confirm("Switch Pro off for this cafe? Staff passcodes stop working.")) return;
+  if (await run(F.fs.updateDoc(F.fs.doc(F.db, "restaurants", proFor), { pro: null }), "Pro switched off")) $("dlgPro").close();
+});
 var invFor = "";
 function nextInvNo() {
   var d = new Date(), k = "invseq", n = 1;
