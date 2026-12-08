@@ -457,7 +457,7 @@ function subscribe() {
     ordersAll = s.docs.map(function (d) { var o = d.data(); o.id = d.id; return o; });
     orders = ordersAll.filter(function (o) { return tableAllowed(o.table); });
     ready.o = true; denied = false;
-    if (fresh) { beep("order"); toast(fresh === 1 ? "New order!" : fresh + " new orders!"); }
+    if (fresh) { beep("order"); alertHidden(fresh === 1 ? "New order!" : fresh + " new orders!"); toast(fresh === 1 ? "New order!" : fresh + " new orders!"); }
     draw();
   }, function () { denied = true; ready.o = true; draw(); }));
   // Call-waiter / ask-for-bill taps: only the open ones are listened to (a few reads per tap).
@@ -469,7 +469,7 @@ function subscribe() {
     firstCalls = false;
     calls = s.docs.map(function (d) { var o = d.data(); o.id = d.id; return o; }).filter(function (c) { return tableAllowed(c.table); });
     drawCalls();
-    if (fresh) { beep("call"); toast("A table needs you!", true); }
+    if (fresh) { beep("call"); alertHidden("A table needs you!"); toast("A table needs you!", true); }
   }, function () {}));
 }
 function drawCalls() {
@@ -486,31 +486,65 @@ $("calls").addEventListener("click", function (e) {
 });
 
 // ---------- sound
+var master = null, lastRing = 0, keepNode = null, wake = null, baseTitle = document.title;
+function chain() {
+  if (master) return master;
+  var comp = audio.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 6;
+  master = audio.createGain(); master.gain.value = 1.6; master.connect(comp); comp.connect(audio.destination);
+  return master;
+}
+// A soft bell: a pure tone plus gentle overtones that fade away, which sounds warm instead of harsh
+function bell(at, f, len) {
+  var out = chain();
+  [[1, 0.8], [2, 0.3], [3, 0.12], [0.5, 0.25]].forEach(function (h) {
+    var o = audio.createOscillator(), g = audio.createGain();
+    o.type = "sine"; o.frequency.value = f * h[0];
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(h[1], at + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + len / h[0] * (h[0] === 0.5 ? 0.8 : 1));
+    o.connect(g); g.connect(out); o.start(at); o.stop(at + len + 0.1);
+  });
+}
 function beep(kind) {
+  lastRing = Date.now();
   try { if (navigator.vibrate) navigator.vibrate(kind === "call" ? [300, 150, 300, 150, 300] : [400, 200, 400, 200, 400]); } catch (e) {}
   if (!soundOn || !audio) return;
   try {
     if (audio.state === "suspended") audio.resume();
-    var t = audio.currentTime + 0.02;
-    // Orders: a bell-like two-tone chime repeated 4 times (about 3.4 s). Calls: a rising three-note ring repeated 3 times (about 3.3 s).
-    var notes = [];
-    if (kind === "call") { for (var r = 0; r < 3; r++) [660, 880, 1100].forEach(function (f, i) { notes.push([r * 1.15 + i * 0.25, f, 0.4]); }); }
-    else { for (var q = 0; q < 4; q++) { notes.push([q * 0.85, 880, 0.4]); notes.push([q * 0.85 + 0.22, 1175, 0.5]); } }
-    notes.forEach(function (n) {
-      var o = audio.createOscillator(), g = audio.createGain(), at = t + n[0];
-      o.type = "triangle"; o.frequency.value = n[1];
-      g.gain.setValueAtTime(0.0001, at);
-      g.gain.exponentialRampToValueAtTime(0.9, at + 0.02);
-      g.gain.exponentialRampToValueAtTime(0.0001, at + n[2]);
-      o.connect(g); g.connect(audio.destination);
-      o.start(at); o.stop(at + n[2] + 0.05);
-    });
+    var t = audio.currentTime + 0.03;
+    // Orders: a friendly rising chime C-E-G-C played twice (about 3 s). Calls: a higher, quicker G-C-E ring played three times.
+    if (kind === "call") { for (var r = 0; r < 3; r++) [784, 1047, 1319].forEach(function (f, i) { bell(t + r * 1.05 + i * 0.22, f, 0.9); }); }
+    else { for (var q = 0; q < 2; q++) [523, 659, 784, 1047].forEach(function (f, i) { bell(t + q * 1.5 + i * 0.3, f, 1.1); }); }
   } catch (e) {}
+}
+// Keep ringing every ~5 s while something is unattended (a new order or a table call), until staff deal with it
+function needsRing() { return !!rest && ((calls || []).length > 0 || (orders || []).some(function (o) { return o.status === "new"; })); }
+function ringTick() {
+  var need = needsRing();
+  document.title = need && document.hidden ? "🔔 New order! " + baseTitle : baseTitle;
+  if (!soundOn || !need || Date.now() - lastRing < 4800) return;
+  beep((calls || []).length ? "call" : "order");
+}
+setInterval(ringTick, 1000);
+// Keeps the sound engine and the screen awake while the page is open, and asks for notifications for when the tab is hidden
+function keepAlive() {
+  try {
+    if (audio && !keepNode) { keepNode = audio.createOscillator(); var kg = audio.createGain(); kg.gain.value = 0.00001; keepNode.connect(kg); kg.connect(audio.destination); keepNode.start(); }
+    if (navigator.wakeLock && !wake) navigator.wakeLock.request("screen").then(function (w) { wake = w; w.addEventListener("release", function () { wake = null; }); }).catch(function () {});
+    if (window.Notification && Notification.permission === "default") Notification.requestPermission();
+  } catch (e) {}
+}
+document.addEventListener("visibilitychange", function () {
+  if (!document.hidden) { if (soundOn) keepAlive(); if (audio && audio.state === "suspended") audio.resume(); }
+});
+function alertHidden(text) {
+  try { if (document.hidden && window.Notification && Notification.permission === "granted") new Notification("Brand Boost POS", { body: text, requireInteraction: true, vibrate: [300, 150, 300] }); } catch (e) {}
 }
 $("soundBtn").addEventListener("click", function () {
   soundOn = !soundOn;
   if (soundOn && !audio) { try { audio = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
   if (soundOn && audio && audio.state === "suspended") audio.resume();
+  if (soundOn) keepAlive();
   $("soundBtn").setAttribute("aria-pressed", String(soundOn));
   $("soundBtn").textContent = soundOn ? "Sound on" : "Sound off";
   if (soundOn) beep("order");
