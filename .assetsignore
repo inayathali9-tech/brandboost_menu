@@ -1,0 +1,7 @@
+worker.js
+wrangler.jsonc
+.assetsignore
+firestore.rules
+README.md
+PUSH-SETUP.txt
+node_modules
