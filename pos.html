@@ -183,6 +183,7 @@ body.role-kitchen .ord p.muted { display: none; }
     <div class="wrap">
       <span class="ttl" id="ttl">Orders</span>
       <button id="soundBtn" class="btn small" type="button" aria-pressed="false">Sound off</button>
+      <button id="pushBtn" class="btn small" type="button" hidden>Alerts off</button>
       <a class="btn small" id="viewLink" href="index.html" target="_blank" rel="noopener">View menu</a>
       <a class="btn small" id="panelLink" href="admin.html" target="_blank" rel="noopener">Menu panel</a>
       <button id="signOut" class="btn small" type="button">Log out</button>
@@ -277,7 +278,7 @@ body.role-kitchen .ord p.muted { display: none; }
 
 <script type="module">
 import { RID, start, HAS_R, routeByEmail } from "./firebase-config.js";
-import { istDate, dayRange, summarize, summaryText, busiestHour, hourLabel, logEntry, proStatus, isPremium, subStatus, rupees, normPhone, orderCode, fmtTime, safeImg, cleanTable, PAY_WHATSAPP, stampState } from "./shared.js";
+import { PUSH_BASE, istDate, dayRange, summarize, summaryText, busiestHour, hourLabel, logEntry, proStatus, isPremium, subStatus, rupees, normPhone, orderCode, fmtTime, safeImg, cleanTable, PAY_WHATSAPP, stampState } from "./shared.js";
 
 var $ = function (id) { return document.getElementById(id); };
 function esc(t) {
@@ -540,6 +541,42 @@ document.addEventListener("visibilitychange", function () {
 function alertHidden(text) {
   try { if (document.hidden && window.Notification && Notification.permission === "granted") new Notification("Brand Boost POS", { body: text, requireInteraction: true, vibrate: [300, 150, 300] }); } catch (e) {}
 }
+// ---------- Pro: push alerts to this phone, even when the POS page is closed
+function pushOK() { return !!(window.isSecureContext && "serviceWorker" in navigator && "PushManager" in window && window.Notification); }
+async function sha(t) { var b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(t)); return Array.prototype.map.call(new Uint8Array(b), function (x) { return ("0" + x.toString(16)).slice(-2); }).join("").slice(0, 40); }
+function b64uToBytes(s) { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; var bin = atob(s), o = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) o[i] = bin.charCodeAt(i); return o; }
+function bytesToB64u(buf) { var s = ""; new Uint8Array(buf).forEach(function (c) { s += String.fromCharCode(c); }); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
+function pushRef(id) { return F.fs.doc(F.db, "restaurants", RID, "push", id); }
+async function pushState() {
+  var b = $("pushBtn");
+  var show = !!rest && proStatus(rest).on && pushOK() && (!me || ["manager", "waiter", "kitchen"].indexOf(me.role) >= 0) && isPremium(rest);
+  b.hidden = !show; if (!show) return;
+  try {
+    var reg = await navigator.serviceWorker.getRegistration("sw.js") || await navigator.serviceWorker.getRegistration();
+    var sub = reg && await reg.pushManager.getSubscription();
+    var on = !!sub && Notification.permission === "granted";
+    b.textContent = on ? "Alerts on" : "Alerts off"; b.setAttribute("aria-pressed", String(on)); b.dataset.on = on ? "1" : "";
+  } catch (e) {}
+}
+$("pushBtn").addEventListener("click", async function () {
+  var b = $("pushBtn"); b.disabled = true;
+  try {
+    var reg = await navigator.serviceWorker.register("sw.js"); await navigator.serviceWorker.ready;
+    var sub = await reg.pushManager.getSubscription();
+    if (b.dataset.on) {
+      if (sub) { var id0 = await sha(sub.endpoint); await sub.unsubscribe(); try { await F.fs.deleteDoc(pushRef(id0)); } catch (e) {} }
+      toast("Alerts switched off on this phone"); return;
+    }
+    var perm = await Notification.requestPermission();
+    if (perm !== "granted") { toast("Allow notifications in the browser to get alerts.", true); return; }
+    var k = await (await fetch(PUSH_BASE + "/api/vapid")).json();
+    sub = sub || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uToBytes(k.key) });
+    var j = sub.toJSON(), kk = j.keys || {};
+    await F.fs.setDoc(pushRef(await sha(sub.endpoint)), { endpoint: sub.endpoint, p256dh: kk.p256dh, auth: kk.auth, role: me ? me.role : "owner", tables: me ? (me.tables || "") : "", name: me ? me.name : "Owner", at: Date.now() });
+    toast("Alerts are on. You will get new orders and table calls here.");
+  } catch (e) { toast("Could not switch alerts on. Try again.", true); }
+  finally { b.disabled = false; pushState(); }
+});
 $("soundBtn").addEventListener("click", function () {
   soundOn = !soundOn;
   if (soundOn && !audio) { try { audio = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} }
@@ -567,7 +604,7 @@ function draw() {
   $("gate").hidden = true; $("work").hidden = false;
   $("tToday").hidden = !canSummary();
   if (tab === "today" && !canSummary()) document.getElementById("tOrders").click();
-  drawOrders(); drawPos(); $("stampInfo").textContent = loyaltyOn()
+  pushState(); drawOrders(); drawPos(); $("stampInfo").textContent = loyaltyOn()
     ? "A stamp is added automatically when you mark an order paid and it has a mobile number. " + rest.loyalty.goal + " stamps = " + (rest.loyalty.reward || "a reward") + "." + (stampDays() ? " Stamps expire after " + stampDays() + " days without a new stamp." : "")
     : "Loyalty stamps are switched off. Turn them on in your menu panel.";
 }

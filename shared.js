@@ -31,6 +31,8 @@ export const PREMIUM_FEATURES = [
 export const GRACE_DAYS = 3;
 export const UPI_ID = "8019314110@fam";
 export const PAY_WHATSAPP = "918019314110";
+// Cloudflare address that sends push alerts to staff phones (Pro). Works from both the Cloudflare and GitHub copies of the site.
+export const PUSH_BASE = "https://bb-menu.brandbooststudio.workers.dev";
 var DAY = 86400000;
 
 export function rupees(n) { return "₹" + Number(n).toLocaleString("en-IN"); }
