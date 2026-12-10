@@ -6,6 +6,13 @@
 const GRACE_MS = 3 * 86400000;
 const ALLOW_AGE_MS = 5 * 60000; // an order or call older than this never triggers a push
 
+// Reads a secret that was pasted by hand: fixes curly quotes, stray spaces and surrounding quotes
+function readJson(raw, name) {
+  if (!raw) throw new Error(name + " is missing. Add it under Settings > Variables and Secrets, then deploy again.");
+  let t = String(raw).trim().replace(/[\u201c\u201d]/g, '"').replace(/[\u2018\u2019]/g, "'");
+  if ((t[0] === "'" && t.endsWith("'"))) t = t.slice(1, -1);
+  try { let v = JSON.parse(t); if (typeof v === "string") v = JSON.parse(v); return v; } catch (e) { throw new Error(name + " is not valid JSON. Paste the whole value again, from the first { to the last }."); }
+}
 const enc = new TextEncoder();
 const b64u = (buf) => { let s = ""; new Uint8Array(buf).forEach((c) => (s += String.fromCharCode(c))); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
 const unb64u = (s) => { s = String(s).replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; const bin = atob(s); const out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out; };
@@ -68,7 +75,7 @@ const val = (f) => { if (!f) return undefined; if ("stringValue" in f) return f.
 const fields = (f) => { const o = {}; Object.keys(f || {}).forEach((k) => (o[k] = val(f[k]))); return o; };
 
 function api(env, now) {
-  const sa = JSON.parse(env.FIREBASE_SA), base = "https://firestore.googleapis.com/v1/projects/" + sa.project_id + "/databases/(default)/documents/";
+  const sa = readJson(env.FIREBASE_SA, "FIREBASE_SA"), base = "https://firestore.googleapis.com/v1/projects/" + sa.project_id + "/databases/(default)/documents/";
   const call = async (method, path, body) => {
     const r = await fetch(base + path, { method, headers: { Authorization: "Bearer " + (await googleToken(sa, now)), "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
     if (r.status === 404) return null;
@@ -104,7 +111,7 @@ export async function notify(env, body, now) {
   if (!doc || doc.pushed) return { sent: 0, why: doc ? "already" : "missing" };
   if (!doc.createdAt || now - doc.createdAt > ALLOW_AGE_MS || doc.status !== "new") return { sent: 0, why: "stale" };
   await fb.markPushed(path);
-  const jwk = JSON.parse(env.VAPID_JWK), subs = await fb.list("restaurants/" + rid + "/push");
+  const jwk = readJson(env.VAPID_JWK, "VAPID_JWK"), subs = await fb.list("restaurants/" + rid + "/push");
   const title = kind === "call" ? (doc.kind === "bill" ? (doc.table || "A table") + " wants the bill" : (doc.table || "A table") + " needs a waiter") : "New order" + (doc.table ? " · " + doc.table : "");
   const text = kind === "call" ? "Tap to open the POS" : ((doc.total ? "₹" + doc.total : "") + " · tap to open the POS").replace(/^ · /, "");
   const payload = JSON.stringify({ title, body: text, tag: kind + id, url: "pos.html?r=" + rid });
@@ -130,12 +137,12 @@ export default {
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
     if (!u.pathname.startsWith("/api/")) return env.ASSETS ? env.ASSETS.fetch(req) : new Response("Not found", { status: 404 });
     try {
-      if (u.pathname === "/api/vapid" && req.method === "GET") return json({ key: vapidPublic(JSON.parse(env.VAPID_JWK)) });
+      if (u.pathname === "/api/vapid" && req.method === "GET") return json({ key: vapidPublic(readJson(env.VAPID_JWK, "VAPID_JWK")) });
       if (u.pathname === "/api/notify" && req.method === "POST") {
         let b; try { b = await req.json(); } catch (e) { return json({ error: "bad" }, 400); }
         return json(await notify(env, b, Date.now()));
       }
-    } catch (e) { return json({ error: "server" }, 500); }
+    } catch (e) { return json({ error: "server", why: String(e && e.message || e).slice(0, 160) }, 500); }
     return json({ error: "not found" }, 404);
   }
 };
