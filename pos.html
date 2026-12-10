@@ -184,6 +184,7 @@ body.role-kitchen .ord p.muted { display: none; }
       <span class="ttl" id="ttl">Orders</span>
       <button id="soundBtn" class="btn small" type="button" aria-pressed="false">Sound off</button>
       <button id="pushBtn" class="btn small" type="button" hidden>Alerts off</button>
+      <button id="pushTest" class="btn small" type="button" hidden>Test alert</button>
       <a class="btn small" id="viewLink" href="index.html" target="_blank" rel="noopener">View menu</a>
       <a class="btn small" id="panelLink" href="admin.html" target="_blank" rel="noopener">Menu panel</a>
       <button id="signOut" class="btn small" type="button">Log out</button>
@@ -555,9 +556,20 @@ async function pushState() {
     var reg = await navigator.serviceWorker.getRegistration("sw.js") || await navigator.serviceWorker.getRegistration();
     var sub = reg && await reg.pushManager.getSubscription();
     var on = !!sub && Notification.permission === "granted";
-    b.textContent = on ? "Alerts on" : "Alerts off"; b.setAttribute("aria-pressed", String(on)); b.dataset.on = on ? "1" : "";
+    $("pushTest").hidden = !on; b.textContent = on ? "Alerts on" : "Alerts off"; b.setAttribute("aria-pressed", String(on)); b.dataset.on = on ? "1" : "";
   } catch (e) {}
 }
+$("pushTest").addEventListener("click", async function () {
+  var t = $("pushTest"); t.disabled = true;
+  try {
+    var reg = await navigator.serviceWorker.getRegistration(), sub = reg && await reg.pushManager.getSubscription();
+    if (!sub) { toast("Switch alerts on first.", true); return; }
+    var t0 = new Date(Date.now() + 19800000).toISOString().slice(11, 19);
+    var r = await (await fetch(PUSH_BASE + "/api/test", { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ rid: RID, pid: await sha(sub.endpoint) }) })).json();
+    toast(r.sent ? "Test sent at " + t0 + ". Note when it arrives." : "Test not sent (" + (r.why || r.status || r.error) + ")", !r.sent);
+  } catch (e) { toast("Could not send the test.", true); }
+  finally { t.disabled = false; }
+});
 $("pushBtn").addEventListener("click", async function () {
   var b = $("pushBtn"); b.disabled = true;
   try {

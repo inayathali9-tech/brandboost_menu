@@ -128,6 +128,17 @@ export async function notify(env, body, now) {
   return { sent };
 }
 
+// Sends one test push to one saved phone (the id is a long hash only that phone knows)
+export async function testPush(env, body, now) {
+  const rid = String(body.rid || "").toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 40), pid = String(body.pid || "").replace(/[^a-f0-9]/g, "").slice(0, 64);
+  if (!rid || !pid) return { sent: 0, why: "bad" };
+  const fb = api(env, now), s = await fb.get("restaurants/" + rid + "/push/" + pid);
+  if (!s || !s.endpoint) return { sent: 0, why: "unknown phone" };
+  const payload = JSON.stringify({ title: "Test alert", body: "Sent at " + new Date(now + 19800000).toISOString().slice(11, 19) + " (India time)", tag: "test", url: "pos.html?r=" + rid });
+  const r = await fetch(s.endpoint, { method: "POST", headers: { Authorization: await vapidHeader(s.endpoint, readJson(env.VAPID_JWK, "VAPID_JWK"), now), "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", TTL: "120", Urgency: "high" }, body: await encryptPayload(payload, s.p256dh, s.auth) });
+  if (r.status === 404 || r.status === 410) await fb.del("restaurants/" + rid + "/push/" + pid);
+  return { sent: r.ok ? 1 : 0, status: r.status };
+}
 const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type", "Cache-Control": "no-store" };
 const json = (o, s) => new Response(JSON.stringify(o), { status: s || 200, headers: Object.assign({ "Content-Type": "application/json" }, CORS) });
 
@@ -138,6 +149,10 @@ export default {
     if (!u.pathname.startsWith("/api/")) return env.ASSETS ? env.ASSETS.fetch(req) : new Response("Not found", { status: 404 });
     try {
       if (u.pathname === "/api/vapid" && req.method === "GET") return json({ key: vapidPublic(readJson(env.VAPID_JWK, "VAPID_JWK")) });
+      if (u.pathname === "/api/test" && req.method === "POST") {
+        let b; try { b = await req.json(); } catch (e) { return json({ error: "bad" }, 400); }
+        return json(await testPush(env, b, Date.now()));
+      }
       if (u.pathname === "/api/notify" && req.method === "POST") {
         let b; try { b = await req.json(); } catch (e) { return json({ error: "bad" }, 400); }
         return json(await notify(env, b, Date.now()));
