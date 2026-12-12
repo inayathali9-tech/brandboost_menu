@@ -751,7 +751,8 @@ async function setStatus(o, status) {
     b.update(oRef(o.id), { status: status, by: byName() });
   }
   logB(b, "order", "Order #" + orderCode(o.id) + " (" + (o.table || "") + ", " + rupees(o.total) + ") " + (status === "done" ? "paid" : status === "cancelled" ? "cancelled" : status === "preparing" ? "started preparing" : status === "ready" ? "marked ready" : status));
-  await run(b.commit(), status === "done" ? "Paid. Order done." : (status === "cancelled" ? "Order cancelled" : "Updated"));
+  var ok = await run(b.commit(), status === "done" ? "Paid. Order done." : (status === "cancelled" ? "Order cancelled" : "Updated"));
+  if (ok && status === "ready" && rest && proStatus(rest).on) { try { fetch(PUSH_BASE + "/api/ready", { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify({ rid: RID, id: o.id }), keepalive: true }).catch(function () {}); } catch (e) {} }
 }
 
 // ---------- tabs

@@ -85,7 +85,7 @@ function api(env, now) {
   return {
     get: async (path) => { const d = await call("GET", path); return d ? fields(d.fields) : null; },
     list: async (path) => { const d = await call("GET", path + "?pageSize=60"); return ((d && d.documents) || []).map((x) => Object.assign(fields(x.fields), { _id: x.name.split("/").pop() })); },
-    markPushed: (path) => call("PATCH", path + "?updateMask.fieldPaths=pushed", { fields: { pushed: { booleanValue: true } } }),
+    markPushed: (path, field) => call("PATCH", path + "?updateMask.fieldPaths=" + (field || "pushed"), { fields: { [field || "pushed"]: { booleanValue: true } } }),
     del: (path) => call("DELETE", path)
   };
 }
@@ -128,6 +128,28 @@ export async function notify(env, body, now) {
   return { sent };
 }
 
+// Tells the customer who asked ("Tell me when it is ready") that the order is ready. Called by the POS after it marks the order ready; checked against the database.
+export async function readyPush(env, body, now) {
+  const rid = String(body.rid || "").toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 40), id = String(body.id || "").replace(/[^A-Za-z0-9]/g, "").slice(0, 40);
+  if (!rid || !id) return { sent: 0, why: "bad" };
+  const fb = api(env, now), op = "restaurants/" + rid + "/orders/" + id;
+  const rest = await fb.get("restaurants/" + rid);
+  if (!proOn(rest, now)) return { sent: 0, why: "not pro" };
+  const o = await fb.get(op);
+  if (!o || o.status !== "ready" || o.readyPushed) return { sent: 0, why: o ? "not ready or already sent" : "missing" };
+  if (!o.createdAt || now - o.createdAt > 12 * 3600000) return { sent: 0, why: "stale" };
+  const s = await fb.get("restaurants/" + rid + "/orderpush/" + id);
+  if (!s || !s.endpoint) return { sent: 0, why: "no subscription" };
+  await fb.markPushed(op, "readyPushed");
+  const payload = JSON.stringify({ title: "Your order is ready", body: "#" + id.slice(-4).toUpperCase() + (o.table ? " · " + o.table : "") + " · " + ((rest && rest.name) || "our cafe"), tag: "ready" + id, url: "index.html?r=" + rid + (o.table ? "&t=" + encodeURIComponent(o.table.replace(/^Table\s*/i, "")) : "") });
+  let sent = 0;
+  try {
+    const r = await fetch(s.endpoint, { method: "POST", headers: { Authorization: await vapidHeader(s.endpoint, readJson(env.VAPID_JWK, "VAPID_JWK"), now), "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", TTL: "600", Urgency: "high" }, body: await encryptPayload(payload, s.p256dh, s.auth) });
+    if (r.ok) sent = 1;
+  } catch (e) {}
+  try { await fb.del("restaurants/" + rid + "/orderpush/" + id); } catch (e) {}
+  return { sent };
+}
 // Sends one test push to one saved phone (the id is a long hash only that phone knows)
 export async function testPush(env, body, now) {
   const rid = String(body.rid || "").toLowerCase().replace(/[^a-z0-9-]/g, "").slice(0, 40), pid = String(body.pid || "").replace(/[^a-f0-9]/g, "").slice(0, 64);
@@ -149,6 +171,10 @@ export default {
     if (!u.pathname.startsWith("/api/")) return env.ASSETS ? env.ASSETS.fetch(req) : new Response("Not found", { status: 404 });
     try {
       if (u.pathname === "/api/vapid" && req.method === "GET") return json({ key: vapidPublic(readJson(env.VAPID_JWK, "VAPID_JWK")) });
+      if (u.pathname === "/api/ready" && req.method === "POST") {
+        let b; try { b = await req.json(); } catch (e) { return json({ error: "bad" }, 400); }
+        return json(await readyPush(env, b, Date.now()));
+      }
       if (u.pathname === "/api/test" && req.method === "POST") {
         let b; try { b = await req.json(); } catch (e) { return json({ error: "bad" }, 400); }
         return json(await testPush(env, b, Date.now()));

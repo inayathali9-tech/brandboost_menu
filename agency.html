@@ -73,6 +73,20 @@ main { padding-block: 18px 40px; display: flex; flex-direction: column; gap: 16p
 .cafe code { font-size: 0.85rem; background: var(--field); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; overflow-wrap: anywhere; }
 .owners { font-size: 0.9rem; overflow-wrap: anywhere; }
 .btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.grps { display: flex; flex-direction: column; gap: 12px; margin-top: 4px; }
+.grp { border-top: 1.5px dashed var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.gl { font-size: .72rem; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+/* motion */
+.cafe { animation: cardin .5s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--i, 0) * 70ms); transition: transform .2s, box-shadow .2s; }
+.cafe:hover { transform: translateY(-2px); box-shadow: 0 10px 24px rgba(0, 0, 0, .08); }
+.btn { transition: transform .15s, box-shadow .15s, filter .15s; }
+.btn:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 6px 14px rgba(0, 0, 0, .12); filter: brightness(1.03); }
+.btn:active:not(:disabled) { transform: scale(.95); box-shadow: none; }
+.grp .btns .btn { animation: btnin .35s ease both; }
+.grp .btns .btn:nth-child(2) { animation-delay: 40ms; } .grp .btns .btn:nth-child(3) { animation-delay: 80ms; } .grp .btns .btn:nth-child(4) { animation-delay: 120ms; } .grp .btns .btn:nth-child(5) { animation-delay: 160ms; } .grp .btns .btn:nth-child(n+6) { animation-delay: 200ms; }
+@keyframes cardin { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+@keyframes btnin { from { opacity: 0; transform: scale(.92); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .cafe, .grp .btns .btn { animation: none; } .btn, .cafe { transition: none; } .btn:hover:not(:disabled), .cafe:hover { transform: none; } }
 .pill { display: inline-block; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; padding: 2px 9px; border-radius: 999px; margin-right: 8px; }
 .pill.active { background: #D9F2DF; color: #14532A; }
 .pill.grace { background: #FFF0C9; color: #4A3300; }
@@ -455,32 +469,39 @@ function draw() {
   $("notAgency").hidden = ownersOk;
   $("main").hidden = !ownersOk;
   if (!ownersOk) return;
-  $("cafes").innerHTML = cafes.length ? cafes.map(function (c) {
+  $("cafes").innerHTML = cafes.length ? cafes.map(function (c, ci) {
     var list = owners[c.id] || [];
-    return '<section class="card cafe">' +
+    return '<section class="card cafe" style="--i:' + Math.min(ci, 8) + '">' +
       "<h3>" + esc(c.name) + '<span class="pill tier ' + (c.tier === "premium" ? "prem" : "std") + '">' + TIERS[c.tier].label + "</span></h3>" +
       '<p class="muted">Link name: <code>' + esc(c.id) + "</code></p>" +
       '<p class="owners">' + (list.length ? "<b>Owners:</b> " + list.map(esc).join(", ") : '<span class="err">No owners yet. Nobody can edit this menu.</span>') + "</p>" +
       '<p class="subline">' + subLine(c.sub, c.tier) + "</p>" +
       '<p class="subline">' + viewsLine(c.id) + "</p>" +
-      '<div class="btns">' +
-        '<button class="btn small primary" type="button" data-act="paid" data-id="' + esc(c.id) + '">Mark paid</button>' +
-        '<button class="btn small" type="button" data-act="tier" data-id="' + esc(c.id) + '">Change tier</button>' +
-        '<a class="btn small" href="index.html?r=' + encodeURIComponent(c.id) + '&fresh=1" target="_blank" rel="noopener">View menu</a>' +
-        '<a class="btn small" href="admin.html?r=' + encodeURIComponent(c.id) + '" target="_blank" rel="noopener">Edit menu</a>' +
-        (c.tier === "premium" ? '<a class="btn small" href="pos.html?r=' + encodeURIComponent(c.id) + '" target="_blank" rel="noopener">Orders</a>' : "") +
-        '<a class="btn small" href="tables.html?r=' + encodeURIComponent(c.id) + '" target="_blank" rel="noopener">QR codes</a>' +
-        '<button class="btn small" type="button" data-act="owners" data-id="' + esc(c.id) + '">Owners</button>' +
-        '<button class="btn small" type="button" data-act="paste" data-id="' + esc(c.id) + '">Paste menu</button>' +
-        '<button class="btn small" type="button" data-act="codes" data-id="' + esc(c.id) + '">Table codes' + (c.tableCodes ? " (on)" : "") + "</button>" +
-        '<button class="btn small" type="button" data-act="order" data-id="' + esc(c.id) + '">Category order</button>' +
-        '<button class="btn small" type="button" data-act="pics" data-id="' + esc(c.id) + '">Category photos</button>' +
-        '<button class="btn small" type="button" data-act="extras" data-id="' + esc(c.id) + '">Extras' + ((c.chatbot || (c.games && (c.games.catch || c.games.memory || c.games.spin))) ? " (on)" : "") + "</button>" +
-        '<button class="btn small" type="button" data-act="review" data-id="' + esc(c.id) + '">' + (c.review ? "Review link" : "Add review link") + "</button>" +
-        (c.tier === "premium" ? '<button class="btn small" type="button" data-act="pro" data-id="' + esc(c.id) + '">Pro' + (proStatus({ tier: c.tier, pro: c.pro }).on ? " (on)" : "") + "</button>" : "") +
-        '<button class="btn small" type="button" data-act="copy" data-id="' + esc(c.id) + '">Copy menu link</button>' +
-        (c.sub ? '<button class="btn small" type="button" data-act="remind" data-id="' + esc(c.id) + '">Payment reminder</button>' : "") +
-        '<button class="btn small" type="button" data-act="invoice" data-id="' + esc(c.id) + '">Invoice</button>' +
+      '<div class="grps">' +
+      '<div class="grp"><div class="gl">Open</div><div class="btns">' +
+      '<a class="btn small" href="index.html?r=' + encodeURIComponent(c.id) + '&fresh=1" target="_blank" rel="noopener">View menu</a>' +
+      '<a class="btn small" href="admin.html?r=' + encodeURIComponent(c.id) + '" target="_blank" rel="noopener">Edit menu</a>' +
+      (c.tier === "premium" ? '<a class="btn small" href="pos.html?r=' + encodeURIComponent(c.id) + '" target="_blank" rel="noopener">Orders</a>' : "") +
+      '<a class="btn small" href="tables.html?r=' + encodeURIComponent(c.id) + '" target="_blank" rel="noopener">QR codes</a>' +
+      '</div></div>' +
+      '<div class="grp"><div class="gl">Plan and money</div><div class="btns">' +
+      '<button class="btn small primary" type="button" data-act="paid" data-id="' + esc(c.id) + '">Mark paid</button>' +
+      '<button class="btn small" type="button" data-act="tier" data-id="' + esc(c.id) + '">Change tier</button>' +
+      (c.tier === "premium" ? '<button class="btn small" type="button" data-act="pro" data-id="' + esc(c.id) + '">Pro' + (proStatus({ tier: c.tier, pro: c.pro }).on ? " (on)" : "") + "</button>" : "") +
+      (c.sub ? '<button class="btn small" type="button" data-act="remind" data-id="' + esc(c.id) + '">Payment reminder</button>' : "") +
+      '<button class="btn small" type="button" data-act="invoice" data-id="' + esc(c.id) + '">Invoice</button>' +
+      '</div></div>' +
+      '<div class="grp"><div class="gl">Set up</div><div class="btns">' +
+      '<button class="btn small" type="button" data-act="owners" data-id="' + esc(c.id) + '">Owners</button>' +
+      '<button class="btn small" type="button" data-act="codes" data-id="' + esc(c.id) + '">Table codes' + (c.tableCodes ? " (on)" : "") + "</button>" +
+      '<button class="btn small" type="button" data-act="order" data-id="' + esc(c.id) + '">Category order</button>' +
+      '<button class="btn small" type="button" data-act="pics" data-id="' + esc(c.id) + '">Category photos</button>' +
+      '<button class="btn small" type="button" data-act="extras" data-id="' + esc(c.id) + '">Extras' + ((c.chatbot || (c.games && (c.games.catch || c.games.memory || c.games.spin))) ? " (on)" : "") + "</button>" +
+      '<button class="btn small" type="button" data-act="review" data-id="' + esc(c.id) + '">' + (c.review ? "Review link" : "Add review link") + "</button>" +
+      '<button class="btn small" type="button" data-act="paste" data-id="' + esc(c.id) + '">Paste menu</button>' +
+      '<button class="btn small" type="button" data-act="copy" data-id="' + esc(c.id) + '">Copy menu link</button>' +
+      '</div></div>' +
+      '</div>' +
       "</div></section>";
   }).join("") : '<p class="muted">No cafes yet. Tap Add cafe to create the first one.</p>';
 }

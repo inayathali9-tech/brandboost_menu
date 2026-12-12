@@ -234,6 +234,9 @@ body.navopen #scrim { display: block; }
 .nv .lk { margin-left: auto; font-size: .68rem; padding: 2px 8px; border-radius: 99px; background: rgba(255, 255, 255, .2); font-weight: 700; }
 .nv[aria-current="page"] .lk { background: rgba(0, 0, 0, .15); }
 .nv.off { opacity: .7; }
+.nv .lk.nw, .svc .lockb.nwb { background: #2f9e44; color: #fff; animation: nwpulse 2s ease-in-out infinite; }
+@keyframes nwpulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+@media (prefers-reduced-motion: reduce) { .nv .lk.nw, .svc .lockb.nwb { animation: none; } }
 #menuBtn { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; }
 #menuBtn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
 @media (min-width: 900px) {
@@ -394,6 +397,27 @@ body.mgr .cat-head [data-act="editcat"], body.mgr #addCat { display: none; }
             <div id="cuList" class="stack"></div>
           </div>
         </section>
+        <section class="card stack" data-pane="insights">
+          <h2 class="sec-title">Insights</h2>
+          <p class="muted">See which dishes sell and which do not, and send a weekly summary on WhatsApp. It reads the last 30 days of orders when you tap the button (one read per order).</p>
+          <button id="inLoad" class="btn" type="button" style="align-self:flex-start">Load insights</button>
+          <div id="inOut" class="stack"></div>
+          <a id="inWa" class="btn primary" target="_blank" rel="noopener" hidden style="align-self:flex-start">Send weekly summary on WhatsApp</a>
+        </section>
+        <section class="card stack" data-pane="upi">
+          <h2 class="sec-title">Pay by UPI and tips</h2>
+          <p class="muted">Customers see a Pay button after they order. It opens GPay, PhonePe or Paytm with your UPI ID and the amount filled in. The app cannot tell if they paid, so your staff still tap "Paid and done".</p>
+          <div><label for="upId">Your cafe UPI ID</label><input id="upId" maxlength="60" placeholder="name@bank" autocapitalize="none"></div>
+          <label class="check"><input id="upTip" type="checkbox"> Show tip buttons (Rs 10, 20, 50)</label>
+          <p id="upErr" class="err" role="alert" hidden></p>
+          <button id="upSave" class="btn primary" type="button" style="align-self:flex-start">Save</button>
+        </section>
+        <section class="card stack" data-pane="branches">
+          <h2 class="sec-title">All branches</h2>
+          <p class="muted">Every cafe linked to your login, with today's sales for each. It loads when you tap, and only reads each branch's orders for today.</p>
+          <button id="brLoad" class="btn" type="button" style="align-self:flex-start">Load my branches</button>
+          <div id="brList" class="stack"></div>
+        </section>
         <section class="card stack" data-pane="log">
           <h2 class="sec-title">Activity log</h2>
           <p class="muted">Who changed an order, a price or the staff list, and when. Shows the latest 50.</p>
@@ -536,7 +560,7 @@ body.mgr .cat-head [data-act="editcat"], body.mgr #addCat { display: none; }
 
 <script type="module">
 import { RID, start, HAS_R, routeByEmail } from "./firebase-config.js";
-import { customersFrom, customerFilter, istDate, dayRange, summarize, tsMs, logEntry, PRO, PRO_FEATURES, proStatus, TIERS, tierOf, isPremium, PREMIUM_FEATURES, GRACE_DAYS, UPI_ID, PAY_WHATSAPP, DEFAULT_THEME, PRESETS, validTheme, applyTheme, contrast, subStatus, fmtDate, shrinkPhoto, safeImg, menuItems } from "./shared.js";
+import { customersFrom, customerFilter, dishInsights, summaryText, validUpi, PRO_NEW, istDate, dayRange, summarize, tsMs, logEntry, PRO, PRO_FEATURES, proStatus, TIERS, tierOf, isPremium, PREMIUM_FEATURES, GRACE_DAYS, UPI_ID, PAY_WHATSAPP, DEFAULT_THEME, PRESETS, validTheme, applyTheme, contrast, subStatus, fmtDate, shrinkPhoto, safeImg, menuItems } from "./shared.js";
 
 var $ = function (id) { return document.getElementById(id); };
 function esc(t) {
@@ -768,7 +792,7 @@ var curPane = "home";
 var ICON = {
   home: "M3 11l9-8 9 8M5 10v10h14V10", menu: "M4 6h16M4 12h16M4 18h10", details: "M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 4-6 8-6s8 2 8 6", look: "M12 3a9 9 0 100 18 9 9 0 000-18zM8 10h.01M12 7h.01M16 10h.01",
   ordering: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6", feedback: "M4 5h16v11H9l-5 4z", staff: "M9 11a3 3 0 100-6 3 3 0 000 6zM3 20c0-3 3-5 6-5s6 2 6 5M17 8a3 3 0 010 6M21 20c0-2-1-4-3-4.5",
-  reports: "M5 20V10M12 20V4M19 20v-7", log: "M6 3h9l3 3v15H6zM9 11h6M9 15h6", customers: "M12 21s-7-4.5-7-10a4 4 0 017-2 4 4 0 017 2c0 5.5-7 10-7 10z", plan: "M3 7h18v12H3zM3 11h18", pro: "M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.2 6.5 20.2l1-6.2L3 9.6l6.2-.9z"
+  reports: "M5 20V10M12 20V4M19 20v-7", log: "M6 3h9l3 3v15H6zM9 11h6M9 15h6", insights: "M4 19V9M10 19V5M16 19v-7M22 19V12", upi: "M3 7h18v12H3zM3 11h18M7 15h4", branches: "M3 21V9l9-6 9 6v12M9 21v-7h6v7", customers: "M12 21s-7-4.5-7-10a4 4 0 017-2 4 4 0 017 2c0 5.5-7 10-7 10z", plan: "M3 7h18v12H3zM3 11h18", pro: "M12 3l2.8 5.7 6.2.9-4.5 4.4 1 6.2L12 17.2 6.5 20.2l1-6.2L3 9.6l6.2-.9z"
 };
 // need: "prem" (Premium) or "pro" (Pro). mgr: also shown to managers. sub: one line for the Home card.
 var NAV = [
@@ -781,6 +805,9 @@ var NAV = [
   { g: "Pro", id: "staff", label: "Staff logins", sub: "Manager, waiter, kitchen", need: "pro" },
   { g: "Pro", id: "reports", label: "Excel reports", sub: "Sales, dishes and hours", need: "pro" },
   { g: "Pro", id: "customers", label: "Customers and offers", sub: "Opted-in customers", need: "pro" },
+  { g: "Pro", id: "insights", label: "Insights", sub: "Slow dishes and weekly summary", need: "pro", nw: 1 },
+  { g: "Pro", id: "upi", label: "Pay by UPI and tips", sub: "UPI button on the order", need: "pro", nw: 1 },
+  { g: "Pro", id: "branches", label: "All branches", sub: "Every cafe you own", need: "pro", nw: 1 },
   { g: "Pro", id: "log", label: "Activity log", sub: "Who changed what", need: "pro", mgr: 1 },
   { g: "Account", id: "plan", label: "Plan and billing", sub: "Payment and renewal" }
 ];
@@ -798,7 +825,7 @@ function drawNav() {
   NAV.filter(navOk).forEach(function (n) {
     if (n.g !== g) { g = n.g; if (g) h += '<div class="nvh">' + esc(g) + "</div>"; }
     var lk = navLocked(n);
-    h += '<button type="button" class="nv' + (lk ? " off" : "") + '" data-nav="' + n.id + '"' + (curPane === n.id ? ' aria-current="page"' : "") + ">" + svgI(n.id) + esc(n.label) + (lk ? '<span class="lk">' + (n.need === "pro" ? "Pro" : "Premium") + "</span>" : "") + "</button>";
+    h += '<button type="button" class="nv' + (lk ? " off" : "") + '" data-nav="' + n.id + '"' + (curPane === n.id ? ' aria-current="page"' : "") + ">" + svgI(n.id) + esc(n.label) + (lk ? '<span class="lk">' + (n.need === "pro" ? "Pro" : "Premium") + "</span>" : (n.nw ? '<span class="lk nw">NEW</span>' : "")) + "</button>";
   });
   $("side").innerHTML = h;
 }
@@ -812,6 +839,7 @@ function showPane(id) {
   document.body.classList.remove("navopen");
   window.scrollTo(0, 0);
   if (id === "reports") dateInputs();
+  if (id === "upi" && restaurant) upiFill();
 }
 function applyPane() {
   Array.prototype.forEach.call(document.querySelectorAll("[data-pane]"), function (el) { el.classList.toggle("po", el.dataset.pane !== curPane); });
@@ -830,7 +858,7 @@ function drawHome() {
     '<span class="chip2">' + items.length + " dishes</span>";
   var cards = NAV.filter(function (n) { return n.id !== "home" && navOk(n); }).map(function (n) {
     var lk = navLocked(n);
-    return '<button type="button" data-nav="' + n.id + '" class="' + (lk ? "locked" : "") + '">' + svgI(n.id) + "<b>" + esc(n.label) + "</b><span>" + esc(n.sub || "") + "</span>" + (lk ? '<i class="lockb">' + (n.need === "pro" ? "Pro" : "Premium") + "</i>" : "") + "</button>";
+    return '<button type="button" data-nav="' + n.id + '" class="' + (lk ? "locked" : "") + '">' + svgI(n.id) + "<b>" + esc(n.label) + "</b><span>" + esc(n.sub || "") + "</span>" + (lk ? '<i class="lockb">' + (n.need === "pro" ? "Pro" : "Premium") + "</i>" : (n.nw ? '<i class="lockb nwb">NEW</i>' : "")) + "</button>";
   }).join("");
   var links = '<a href="' + esc($("viewLink").href) + '" target="_blank" rel="noopener">' + svgI("menu") + "<b>View my menu</b><span>See what customers see</span></a>" +
     (isPremium(r) ? '<a href="' + esc($("posLink").href) + '" target="_blank" rel="noopener">' + svgI("ordering") + "<b>Orders and POS</b><span>Live orders for your staff</span></a>" : "");
@@ -857,6 +885,47 @@ function drawPro(prem) {
   dateInputs();
   if (!proTried) { proTried = true; loadStaff(); }
 }
+// ---------- Pro: insights, UPI, branches
+$("inLoad").addEventListener("click", async function () {
+  var btn = $("inLoad"); btn.disabled = true; btn.textContent = "Loading...";
+  try {
+    var fs = F.fs, from = Date.now() - 30 * 86400000;
+    var q = fs.query(fs.collection(F.db, "restaurants", RID, "orders"), fs.where("createdAt", ">=", fs.Timestamp.fromMillis(from)), fs.orderBy("createdAt", "asc"), fs.limit(3000));
+    var snap = await fs.getDocs(q), list = snap.docs.map(function (d) { return d.data(); });
+    var I = dishInsights(list, items), wk = list.filter(function (o) { return tsMs(o.createdAt) >= Date.now() - 7 * 86400000; });
+    var S = summarize(wk), label = istDate(Date.now() - 6 * 86400000) + " to " + istDate(Date.now());
+    $("inOut").innerHTML = '<div class="muted">' + I.orders + " orders in 30 days (" + snap.size + " read).</div>" +
+      "<h3>Best sellers</h3>" + (I.top.length ? "<ol>" + I.top.slice(0, 8).map(function (r) { return "<li>" + esc(r.n) + " · " + r.q + " sold</li>"; }).join("") + "</ol>" : '<p class="muted">No orders yet.</p>') +
+      "<h3>Slow dishes (not ordered in 30 days)</h3>" + (I.slow.length ? "<ul>" + I.slow.slice(0, 20).map(function (r) { return "<li>" + esc(r.n) + "</li>"; }).join("") + "</ul>" : '<p class="muted">Every dish sold at least once.</p>');
+    $("inWa").href = "https://wa.me/?text=" + encodeURIComponent(summaryText(S, restaurant.name || RID, label, "Weekly summary")); $("inWa").hidden = false;
+  } catch (e) { toast("Could not load insights.", true); }
+  btn.disabled = false; btn.textContent = "Reload insights";
+});
+function upiFill() { $("upId").value = restaurant.upi || ""; $("upTip").checked = !!restaurant.upiTip; }
+$("upSave").addEventListener("click", async function () {
+  var v = $("upId").value.trim(), err = $("upErr"); err.hidden = true;
+  if (v && !validUpi(v)) { err.textContent = "That UPI ID does not look right. It should look like name@bank."; err.hidden = false; return; }
+  run(F.fs.updateDoc(rRef(), { upi: v, upiTip: $("upTip").checked && !!v }), v ? "UPI saved" : "UPI removed");
+});
+$("brLoad").addEventListener("click", async function () {
+  var btn = $("brLoad"); btn.disabled = true; btn.textContent = "Loading...";
+  try {
+    var fs = F.fs, mail = String((F.auth.currentUser && F.auth.currentUser.email) || "").toLowerCase();
+    var snap = await fs.getDocs(fs.query(fs.collection(F.db, "owners"), fs.where("emails", "array-contains", mail)));
+    var r = dayRange(istDate(Date.now()), istDate(Date.now())), out = [];
+    for (var i = 0; i < snap.docs.length; i++) {
+      var id = snap.docs[i].id, name = id, st = null;
+      try { var cd = await fs.getDoc(fs.doc(F.db, "restaurants", id)); if (cd.exists()) name = cd.data().name || id; } catch (e) {}
+      try {
+        var os = await fs.getDocs(fs.query(fs.collection(F.db, "restaurants", id, "orders"), fs.where("createdAt", ">=", fs.Timestamp.fromMillis(r.start)), fs.where("createdAt", "<", fs.Timestamp.fromMillis(r.end)), fs.limit(1000)));
+        st = summarize(os.docs.map(function (d) { return d.data(); }));
+      } catch (e) {}
+      out.push('<div class="brRow" style="display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;border:1px solid var(--line);border-radius:12px;padding:10px 12px"><span><b>' + esc(name) + (id === RID ? " (this one)" : "") + '</b><br><span class="muted">' + (st ? st.orders + " orders today · " + rupees(st.sales) + " sales" : "Orders not available (Premium + Pro needed)") + '</span></span><a class="btn small primary" href="admin.html?r=' + encodeURIComponent(id) + '">Open</a></div>');
+    }
+    $("brList").innerHTML = out.length ? out.join("") : '<p class="muted">No branches found for this login.</p>';
+  } catch (e) { toast("Could not load branches.", true); }
+  btn.disabled = false; btn.textContent = "Reload branches";
+});
 // ---------- Pro: customers and offers
 var cuAll = [], cuSent = {};
 $("cuLoad").addEventListener("click", async function () {

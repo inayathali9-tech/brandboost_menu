@@ -62,8 +62,15 @@ export const PRO_FEATURES = [
   "Daily summary of sales you can send on WhatsApp",
   "Customer list and offers on WhatsApp",
   "Combo suggestions in the cart",
-  "Alerts for orders that wait too long"
+  "Alerts for orders that wait too long",
+  "Phone alerts for new orders and table calls, even with the POS closed",
+  "Customers get an alert when their order is ready",
+  "Slow dishes report and weekly sales summary on WhatsApp",
+  "Pay by UPI and tip buttons for customers",
+  "All your branches in one place"
 ];
+// Pro items that are new: shown with a NEW badge
+export const PRO_NEW = ["push", "ready", "insights", "upi", "branches"];
 export function proPrice(period) { return period === "yearly" ? PRO.yearly : PRO.monthly; }
 // "active", "grace" (paid period just ended, still works), "none" (never bought) or "off" (lapsed). Pro needs Premium.
 export function proStatus(rest, now) {
@@ -273,9 +280,9 @@ export function busiestHour(sum) {
 }
 export function hourLabel(h) { var a = h % 12 || 12; return a + (h < 12 ? " am" : " pm"); }
 // The plain text of the daily summary (for WhatsApp).
-export function summaryText(sum, cafe, label) {
+export function summaryText(sum, cafe, label, title) {
   var L = [];
-  L.push("Daily summary · " + label); L.push(cafe); L.push("");
+  L.push((title || "Daily summary") + " · " + label); L.push(cafe); L.push("");
   L.push("Orders: " + sum.orders + "  (paid " + sum.paid + (sum.open ? ", still open " + sum.open : "") + (sum.cancelled ? ", cancelled " + sum.cancelled : "") + ")");
   L.push("Sales: " + rupees(sum.sales)); L.push("Average bill: " + rupees(sum.avg));
   if (sum.dishes.length) { L.push(""); L.push("Top dishes"); sum.dishes.slice(0, 5).forEach(function (d, i) { L.push((i + 1) + ". " + d.n + " · " + d.q + " sold"); }); }
@@ -312,3 +319,24 @@ export function customerFilter(list, kind, now) {
   });
 }
 
+
+// ---------- Stage 5
+// Dishes sold in a list of orders (cancelled ones are ignored). Returns the best sellers and the menu dishes nobody ordered.
+export function dishInsights(orders, items) {
+  var sold = {};
+  (orders || []).forEach(function (o) {
+    if (o.status === "cancelled") return;
+    (o.items || []).forEach(function (l) { sold[l.id || l.n] = (sold[l.id || l.n] || 0) + (Number(l.q) || 0); });
+  });
+  var rows = (items || []).map(function (it) { return { id: it.id, n: it.n, q: sold[it.id] || sold[it.n] || 0, sold: !!it.sold }; });
+  var top = rows.filter(function (r) { return r.q > 0; }).sort(function (a, b) { return b.q - a.q; });
+  var slow = rows.filter(function (r) { return r.q === 0 && !r.sold; });
+  return { top: top, slow: slow, orders: (orders || []).filter(function (o) { return o.status !== "cancelled"; }).length };
+}
+// UPI pay link: opens GPay, PhonePe or Paytm with the amount filled in. Returns "" if the UPI id looks wrong.
+export function validUpi(id) { return /^[a-zA-Z0-9._-]{2,40}@[a-zA-Z0-9]{2,30}$/.test(String(id || "").trim()); }
+export function upiLink(upi, name, amount, note) {
+  if (!validUpi(upi)) return "";
+  var a = Number(amount); if (!(a > 0)) return "";
+  return "upi://pay?pa=" + encodeURIComponent(String(upi).trim()).replace("%40", "@") + "&pn=" + encodeURIComponent(String(name || "").slice(0, 40)) + "&am=" + a.toFixed(2) + "&cu=INR&tn=" + encodeURIComponent(String(note || "").slice(0, 40));
+}

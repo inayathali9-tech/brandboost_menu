@@ -494,6 +494,13 @@ body.cartOn footer .wrap { padding-bottom: 150px; }
 .sugg { margin: 10px 0 4px; padding: 10px 12px; border-radius: 14px; background: color-mix(in srgb, var(--saffron) 14%, var(--surface)); border: 1.5px dashed var(--line); }
 .sugg b { display: block; font-size: .85rem; margin-bottom: 6px; }
 .sugg div { display: flex; gap: 8px; flex-wrap: wrap; }
+.payb { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; align-items: stretch; }
+.payA { text-align: center; text-decoration: none; animation: payin .5s ease both; }
+.tips { display: flex; gap: 8px; align-items: center; justify-content: center; flex-wrap: wrap; font-weight: 600; }
+.tipb { min-height: 40px; padding: 0 16px; border-radius: 999px; border: 1.5px solid var(--saffron); background: var(--surface); color: var(--ink); font-weight: 700; display: inline-flex; align-items: center; text-decoration: none; transition: transform .15s; }
+.tipb:active { transform: scale(.94); }
+.rdy { margin-top: 10px; width: 100%; }
+@keyframes payin { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .sgb { font: inherit; font-weight: 700; font-size: .85rem; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1.5px solid var(--saffron); background: var(--surface); color: var(--ink); cursor: pointer; }
 </style>
 </head>
@@ -592,7 +599,7 @@ body.cartOn footer .wrap { padding-bottom: 150px; }
 <script type="module">
 import { RID, start } from "./firebase-config.js";
 import { openChat, openGames } from "./extras.js";
-import { PAY_WHATSAPP, PUSH_BASE, proStatus, applyTheme, subStatus, rupees, isPremium, safeImg, normPhone, cleanTable, orderCode, lineTotal, stampState } from "./shared.js";
+import { PAY_WHATSAPP, PUSH_BASE, upiLink, proStatus, applyTheme, subStatus, rupees, isPremium, safeImg, normPhone, cleanTable, orderCode, lineTotal, stampState } from "./shared.js";
 
 var ART = {
   mandi: '<svg viewBox="0 0 96 96" aria-hidden="true"><ellipse cx="48" cy="64" rx="42" ry="15" fill="#fff" fill-opacity="0.92"/><ellipse cx="48" cy="61" rx="33" ry="10" fill="#F2D9A0"/><path d="M20 60c4-26 52-26 56 0z" fill="#F3D48A"/><path d="M29 55c3-16 35-16 38 0z" fill="#F9E8B9"/><ellipse cx="38" cy="40" rx="12" ry="7.5" fill="#8A3F14" transform="rotate(-22 38 40)"/><ellipse cx="59" cy="38" rx="11" ry="7" fill="#A64F1B" transform="rotate(16 59 38)"/><ellipse cx="38" cy="38" rx="6" ry="2.5" fill="#C9743A" transform="rotate(-22 38 38)"/><circle cx="30" cy="57" r="2.2" fill="#2E7D32"/><circle cx="66" cy="56" r="2.2" fill="#2E7D32"/><circle cx="48" cy="50" r="2.4" fill="#D32F2F"/><circle cx="54" cy="53" r="1.8" fill="#7B3F12"/></svg>',
@@ -1146,10 +1153,41 @@ function drawStatusSheet(fresh) {
       '<div class="steps">' + STAGES.map(function (x, i) { return '<div style="--i:' + i + '" class="' + (i <= idx ? "on" : "") + '">' + x[1] + "</div>"; }).join("") + "</div>") +
     '<p class="muted">' + (cancelled ? "" : s === "done" ? "Thank you! Visit us again." : "Pay at the counter when you are done. Keep this page open to follow your order.") + "</p>" +
     (loyaltyOn() && !cancelled && s !== "done" ? '<p class="muted">You will get a loyalty stamp when this order is paid.</p>' : "") +
+    payHTML(cancelled, s) +
     (s === "done" && !cancelled ? '<div class="fbbox" id="fbBox"></div>' : "") +
     '</div><button class="btn primary" type="button" data-close>' + (s === "done" || cancelled ? "Close" : "Order more") + "</button>";
   if (s === "done" && !cancelled) drawFeedback();
 }
+// Pro: pay by UPI and tip buttons, and "tell me when it is ready"
+function payHTML(cancelled, s) {
+  if (cancelled || !D || !D.pro) return "";
+  var h = "", note = (myOrder.table || TABLE) + " #" + orderCode(myOrder.id), pay = D.upi && s !== "done" ? upiLink(D.upi, D.name, myOrder.total, note) : "";
+  if (pay) {
+    h += '<div class="payb"><a class="btn primary payA" href="' + esc(pay) + '">Pay ' + rupees(myOrder.total) + ' by UPI</a>';
+    if (D.upiTip) h += '<div class="tips"><span>Add a tip:</span>' + [10, 20, 50].map(function (t) { return '<a class="tipb" href="' + esc(upiLink(D.upi, D.name, t, "Tip " + note)) + '">' + rupees(t) + "</a>"; }).join("") + "</div>";
+    h += '<p class="muted">UPI ID: ' + esc(D.upi) + ". Staff will confirm your payment.</p></div>";
+  }
+  if ((s === "new" || s === "preparing") && rdyOK()) h += '<button id="rdyBtn" class="btn rdy" type="button">' + (load("rdy:" + myOrder.id) ? "We will alert you when it is ready" : "Tell me when it is ready") + "</button>";
+  return h;
+}
+function rdyOK() { return !!(window.isSecureContext && "serviceWorker" in navigator && "PushManager" in window && window.Notification && Notification.permission !== "denied"); }
+function b64uBytes(s) { s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "="; var bin = atob(s), o = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) o[i] = bin.charCodeAt(i); return o; }
+async function askReady(btn) {
+  if (load("rdy:" + myOrder.id)) return;
+  btn.disabled = true;
+  try {
+    var reg = await navigator.serviceWorker.register("sw.js"); await navigator.serviceWorker.ready;
+    if (await Notification.requestPermission() !== "granted") { btn.textContent = "Allow notifications to get an alert"; return; }
+    var k = await (await fetch(PUSH_BASE + "/api/vapid")).json();
+    var sub = await reg.pushManager.getSubscription() || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uBytes(k.key) });
+    var j = sub.toJSON(), kk = j.keys || {};
+    F = F || await start({ auth: true });
+    await F.fs.setDoc(F.fs.doc(F.db, "restaurants", RID, "orderpush", myOrder.id), { endpoint: sub.endpoint, p256dh: kk.p256dh, auth: kk.auth, at: Date.now() });
+    store("rdy:" + myOrder.id, "1"); btn.textContent = "We will alert you when it is ready";
+  } catch (e) { btn.textContent = "Could not set the alert. Try again."; }
+  finally { btn.disabled = false; }
+}
+document.addEventListener("click", function (e) { var b = e.target.closest("#rdyBtn"); if (b) askReady(b); });
 function confetti() {
   var cols = ["var(--saffron)", "var(--ok)", "var(--price)", "#fff", "var(--bar)"], out = "";
   for (var i = 0; i < 22; i++) {
@@ -1348,7 +1386,7 @@ async function resumeOrder() {
       items: list,
       links: rd.links, theme: rd.theme || null, sub: rd.sub || null,
       tier: rd.tier || "standard", logo: rd.logo || "", slides: rd.slides || [], ordering: rd.ordering !== false,
-      tables: rd.tables || 0, loyalty: rd.loyalty || null, chatbot: !!rd.chatbot, games: rd.games || null, tableCodes: !!rd.tableCodes, pro: proStatus(rd).on, sessionMins: rd.sessionMins == null ? 120 : Number(rd.sessionMins)
+      tables: rd.tables || 0, loyalty: rd.loyalty || null, chatbot: !!rd.chatbot, games: rd.games || null, tableCodes: !!rd.tableCodes, pro: proStatus(rd).on, upi: rd.upi || "", upiTip: !!rd.upiTip, sessionMins: rd.sessionMins == null ? 120 : Number(rd.sessionMins)
     };
     if (!cached || JSON.stringify(cached.data) !== JSON.stringify(data)) render(data);
     writeCache(data);
