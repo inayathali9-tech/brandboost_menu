@@ -340,3 +340,10 @@ export function upiLink(upi, name, amount, note) {
   var a = Number(amount); if (!(a > 0)) return "";
   return "upi://pay?pa=" + encodeURIComponent(String(upi).trim()).replace("%40", "@") + "&pn=" + encodeURIComponent(String(name || "").slice(0, 40)) + "&am=" + a.toFixed(2) + "&cu=INR&tn=" + encodeURIComponent(String(note || "").slice(0, 40));
 }
+
+// Short note for the UPI payment: "Cafe name T2 WZ5D" (most UPI apps cut notes at about 50 characters)
+export function upiNote(cafe, table, code, prefix) {
+  var t = String(table || "").trim().replace(/^table\s*/i, ""), tail = (t ? " T" + t : "") + (code ? " " + code : ""), pre = prefix ? prefix + " " : "";
+  var room = Math.max(0, 48 - pre.length - tail.length);
+  return (pre + String(cafe || "").trim().slice(0, room).trim() + tail).trim();
+}

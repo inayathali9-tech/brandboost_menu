@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <title>Agency Panel</title>
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#001335">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=Figtree:wght@400;500;600;700&display=swap">
@@ -64,6 +69,9 @@ textarea { resize: vertical; min-height: 84px; }
 .login h1 { font-family: var(--font-display); font-weight: 800; font-size: 2rem; letter-spacing: -0.02em; }
 .top { background: var(--bar); color: var(--on-bar); position: sticky; top: 0; z-index: 5; }
 .top .wrap { display: flex; align-items: center; gap: 10px; padding-block: 12px; flex-wrap: wrap; }
+.bbmark { width: 30px; height: 30px; border-radius: 8px; vertical-align: -8px; margin-right: 10px; animation: markin .6s cubic-bezier(.3, 1.5, .5, 1) both; }
+@keyframes markin { from { opacity: 0; transform: scale(.5) rotate(-12deg); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .bbmark { animation: none; } }
 .top .ttl { font-family: var(--font-display); font-weight: 800; font-size: 1.2rem; flex: 1; min-width: 0; }
 .top .who { font-size: 0.78rem; opacity: 0.85; flex-basis: 100%; overflow-wrap: anywhere; }
 .top .btn { background: transparent; color: var(--on-bar); border-color: rgba(255, 241, 220, 0.5); min-height: 38px; font-size: 0.88rem; }
@@ -129,7 +137,7 @@ dialog h2 { font-family: var(--font-display); font-weight: 800; font-size: 1.4re
 <div id="app" hidden>
   <header class="top">
     <div class="wrap">
-      <span class="ttl">Agency Panel</span>
+      <span class="ttl"><img class="bbmark" src="icon-192.png" alt="" width="30" height="30">Agency Panel</span>
       <button id="signOut" class="btn small" type="button">Log out</button>
       <span class="who" id="who"></span>
     </div>
