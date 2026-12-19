@@ -175,6 +175,44 @@ body { background: radial-gradient(900px 480px at 12% -8%, rgba(217,169,58,.16),
   .lgForm { background: color-mix(in srgb, var(--surface) 80%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5); border: 1px solid rgba(232,185,74,.55); border-radius: 26px; box-shadow: 0 20px 50px rgba(0,0,0,.35); }
 }
 
+/* ===== v2: aurora, glass cards, spinning gold borders, ripples ===== */
+body::before, body::after { content: ""; position: fixed; z-index: -1; pointer-events: none; border-radius: 50%; filter: blur(70px); opacity: .55; }
+body::before { width: 62vmax; height: 62vmax; left: -22vmax; top: -24vmax; background: radial-gradient(circle, rgba(217,169,58,.55), transparent 65%); }
+body::after { width: 58vmax; height: 58vmax; right: -24vmax; bottom: -26vmax; background: radial-gradient(circle, rgba(60,80,220,.5), transparent 65%); }
+.card, .svc button, .svc a { background: linear-gradient(160deg, color-mix(in srgb, var(--surface) 88%, transparent), color-mix(in srgb, var(--surface) 70%, transparent)); -webkit-backdrop-filter: blur(14px) saturate(1.4); backdrop-filter: blur(14px) saturate(1.4); border: 1px solid rgba(255,255,255,.7); box-shadow: 0 10px 30px rgba(11,18,48,.10), inset 0 1px 0 rgba(255,255,255,.9); }
+.sec-title { position: relative; display: inline-block; font-weight: 800; }
+.sec-title::after { content: ""; display: block; height: 3px; margin-top: 4px; width: 46px; border-radius: 3px; background: linear-gradient(90deg, #F1CB6B, #B8861F); transform-origin: left; }
+.hero h2 { background: linear-gradient(90deg, #F7E7B4, #fff, #E8B94A, #F7E7B4); background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; }
+.ripple { position: absolute; border-radius: 50%; background: rgba(255,255,255,.55); transform: scale(0); pointer-events: none; animation: pmRipple .65s ease-out forwards; }
+@keyframes pmRipple { to { transform: scale(1); opacity: 0; } }
+.btn, .svc button, #bnav button, .nv { position: relative; overflow: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  body::before { animation: pmFloatA 18s ease-in-out infinite alternate; }
+  body::after { animation: pmFloatB 22s ease-in-out infinite alternate; }
+  @keyframes pmFloatA { to { transform: translate(14vmax, 10vmax) scale(1.15); } }
+  @keyframes pmFloatB { to { transform: translate(-12vmax, -9vmax) scale(1.2); } }
+  .hero h2 { animation: pmText 6s linear infinite; }
+  @keyframes pmText { to { background-position: -250% 0; } }
+  .sec-title::after { animation: pmLine .9s .2s cubic-bezier(.2,.8,.2,1) both; }
+  @keyframes pmLine { from { transform: scaleX(0); } }
+  .svc button svg, .svc a svg { transition: transform .35s cubic-bezier(.3,1.7,.5,1); }
+  .svc button:hover svg, .svc a:hover svg { transform: translateY(-3px) rotate(-8deg) scale(1.2); }
+  .svc button::before, .svc a::before { content: ""; position: absolute; inset: -60%; background: conic-gradient(from 0deg, transparent 0 70%, rgba(217,169,58,.9) 85%, transparent 100%); opacity: 0; transition: opacity .3s; animation: pmSpin 3s linear infinite paused; z-index: -1; }
+  .svc button:hover::before, .svc a:hover::before { opacity: 1; animation-play-state: running; }
+  .svc button, .svc a { z-index: 0; }
+  .svc button::after, .svc a::after { content: ""; position: absolute; inset: 1.5px; border-radius: inherit; background: var(--surface); z-index: -1; }
+  @keyframes pmSpin { to { transform: rotate(360deg); } }
+  .svc .lockb.nwb, .nv .lk.nw { box-shadow: 0 0 0 0 rgba(47,158,68,.6); animation: nwpulse 2s ease-in-out infinite, pmPing 2s infinite; }
+  @keyframes pmPing { 70% { box-shadow: 0 0 0 10px rgba(47,158,68,0); } 100% { box-shadow: 0 0 0 0 rgba(47,158,68,0); } }
+  #bnav button:active svg { animation: pmJump .45s cubic-bezier(.3,1.7,.5,1); }
+  @keyframes pmJump { 40% { transform: translateY(-8px) scale(1.25); } }
+  [data-pane]:not(.po) { animation: pmPane .55s cubic-bezier(.2,.8,.2,1) both !important; }
+  @keyframes pmPane { from { opacity: 0; transform: translateY(24px) scale(.985); filter: blur(6px); } }
+  .lgShell { position: relative; }
+  .lgShell::before { content: ""; position: absolute; inset: -2px; border-radius: 30px; background: conic-gradient(from 0deg, #D9A93A, transparent 30%, #3C50DC 55%, transparent 80%, #D9A93A); z-index: -1; animation: pmSpin 6s linear infinite; filter: blur(8px); opacity: .7; }
+  .lgIn input:focus { box-shadow: 0 0 0 3px rgba(217,169,58,.45); transition: box-shadow .25s; }
+}
+@media (prefers-color-scheme: dark) { .card, .svc button, .svc a { border-color: rgba(255,255,255,.12); box-shadow: 0 10px 30px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.08); } .svc button::after, .svc a::after { background: var(--surface); } }
 </style>
 </head>
 <body>
@@ -1119,6 +1157,14 @@ $("fPaste").addEventListener("submit", async function (e) {
   } catch (x) { $("pmInfo").textContent = ""; formErr("pmErr", friendly(x)); }
   finally { $("checkPaste").disabled = false; plan = null; }
 });
+</script>
+<script>
+document.addEventListener("pointerdown", function (e) {
+  var t = e.target.closest && e.target.closest(".btn, .svc button, #bnav button, #bnav a, .nv"); if (!t) return;
+  var r = t.getBoundingClientRect(), s = Math.max(r.width, r.height) * 2, d = document.createElement("span");
+  d.className = "ripple"; d.style.cssText = "width:" + s + "px;height:" + s + "px;left:" + (e.clientX - r.left - s / 2) + "px;top:" + (e.clientY - r.top - s / 2) + "px";
+  t.appendChild(d); setTimeout(function () { d.remove(); }, 700);
+}, { passive: true });
 </script>
 </body>
 </html>
