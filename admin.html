@@ -99,11 +99,42 @@ textarea { resize: vertical; min-height: 70px; }
 
 /* Boot and login */
 .center { min-height: 60vh; display: grid; place-items: center; color: var(--muted); }
-.login { padding-block: 48px; }
 .card { background: var(--surface); border: 1.5px solid var(--line); border-radius: 18px; padding: 22px; display: flex; flex-direction: column; gap: 16px; }
 .login h1 { font-family: var(--font-display); font-weight: 800; font-size: 2rem; letter-spacing: -0.02em; }
 .link { background: none; border: 0; padding: 6px 0; font: inherit; font-weight: 600; color: var(--price); text-decoration: underline; cursor: pointer; align-self: flex-start; }
 
+/* New login: split card with a cut-paper wave panel, icon fields and Google button */
+.login { padding-block: 24px; max-width: 980px; }
+.lgShell { display: grid; grid-template-columns: 1fr; border-radius: 28px; overflow: hidden; background: var(--surface); border: 1.5px solid var(--line); box-shadow: 0 18px 50px rgba(0,0,0,.14); }
+.lgArt { display: none; position: relative; background: var(--bar); min-height: 420px; overflow: hidden; }
+.lgArt svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.lgArt b { position: absolute; left: 28px; bottom: 28px; right: 28px; color: var(--on-bar); font-family: var(--font-display); font-size: 1.6rem; line-height: 1.15; z-index: 1; }
+.lgArt b small { display: block; font: 600 .85rem var(--font-body, inherit); opacity: .8; margin-top: 6px; }
+.lgForm { padding: 26px 22px; display: flex; flex-direction: column; gap: 14px; }
+.lgForm h1 { text-align: center; }
+.lgForm .sub { text-align: center; }
+.lgBrand { display: flex; justify-content: center; }
+.lgBrand img { width: 54px; height: 54px; border-radius: 14px; }
+.lgIn { position: relative; }
+.lgIn > svg { position: absolute; left: 14px; top: 50%; width: 19px; height: 19px; transform: translateY(-50%); fill: none; stroke: var(--muted); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.lgIn input { padding-left: 42px; border-radius: 99px; min-height: 48px; }
+.lgIn .eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; border: 0; background: none; cursor: pointer; color: var(--muted); display: grid; place-items: center; }
+.lgIn .eye svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.lgRow { display: flex; justify-content: space-between; align-items: baseline; }
+.lgRow .link { padding: 0; font-size: .85rem; text-decoration: none; }
+.lgForm .btn.primary { border-radius: 99px; min-height: 50px; font-weight: 800; }
+.lgOr { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: .8rem; }
+.lgOr::before, .lgOr::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+#gBtn { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 50px; border-radius: 99px; border: 1.5px solid var(--line); background: #fff; color: #1f1f1f; font: inherit; font-weight: 700; cursor: pointer; }
+#gBtn svg { width: 20px; height: 20px; }
+#gBtn:disabled { opacity: .6; }
+.lgFoot { text-align: center; font-size: .88rem; color: var(--muted); }
+.lgFoot a { color: var(--price); font-weight: 700; }
+.lgPass { border-top: 1px dashed var(--line); padding-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+.lgPass h2 { font-family: var(--font-display); font-weight: 800; font-size: 1.05rem; }
+@media (min-width: 820px) { .lgShell { grid-template-columns: 1fr 1fr; } .lgArt { display: block; } .lgForm { padding: 40px 38px; } }
+
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 /* App */
 .top { background: var(--bar); color: var(--on-bar); position: sticky; top: 0; z-index: 5; }
 .top .wrap { display: flex; align-items: center; gap: 10px; padding-block: 12px; flex-wrap: wrap; }
@@ -246,13 +277,16 @@ body.navopen #scrim { display: block; }
 .nv .lk.nw, .svc .lockb.nwb { background: #2f9e44; color: #fff; animation: nwpulse 2s ease-in-out infinite; }
 @keyframes nwpulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
 @media (prefers-reduced-motion: reduce) { .nv .lk.nw, .svc .lockb.nwb { animation: none; } }
-#bnav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; display: flex; background: var(--bar); color: var(--on-bar); border-top: 1px solid rgba(255,255,255,.18); padding: 4px 4px calc(4px + env(safe-area-inset-bottom, 0px)); box-shadow: 0 -6px 20px rgba(0,0,0,.18); }
-#bnav button, #bnav a { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px; border: 0; border-radius: 12px; background: transparent; color: inherit; font: inherit; font-size: .7rem; font-weight: 700; text-decoration: none; cursor: pointer; }
+#bnav { position: fixed; left: 12px; right: 12px; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); z-index: 50; display: flex; gap: 2px; padding: 6px; border-radius: 28px; color: #fff; isolation: isolate; -webkit-backdrop-filter: blur(18px) saturate(1.8); backdrop-filter: blur(18px) saturate(1.8); border: 1px solid rgba(255,255,255,.45); box-shadow: 0 10px 30px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.6), inset 0 -1px 0 rgba(255,255,255,.12); }
+#bnav::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--bar); opacity: .62; z-index: -1; }
+#bnav button, #bnav a { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px; border: 0; border-radius: 22px; background: transparent; color: inherit; font: inherit; font-size: .68rem; font-weight: 700; text-decoration: none; cursor: pointer; transition: background .25s, transform .15s; }
+#bnav button:active, #bnav a:active { transform: scale(.94); }
 #bnav svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-#bnav [aria-current="page"] { background: var(--saffron); color: var(--on-saffron); }
-@media (max-width: 899px) { #app:not([hidden]) .mainCol { padding-bottom: 76px; } }
+#bnav [aria-current="page"] { background: rgba(255,255,255,.3); color: #fff; box-shadow: inset 0 1px 0 rgba(255,255,255,.7), 0 2px 8px rgba(0,0,0,.2); }
+@media (max-width: 899px) { #app:not([hidden]) .mainCol { padding-bottom: 92px; } }
 @media (min-width: 900px) { #bnav { display: none !important; } }
-#menuBtn { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; }
+#menuBtn { display: none !important; }
+#menuBtn.x { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; }
 #menuBtn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
 @media (min-width: 900px) {
   #side { transform: none; box-shadow: none; }
@@ -285,23 +319,38 @@ body.mgr .cat-head [data-act="editcat"], body.mgr #addCat { display: none; }
 <div id="boot" class="center">Loading...</div>
 
 <div id="login" class="wrap login" hidden>
-  <form id="fLogin" class="card" novalidate>
-    <h1>Menu Panel</h1>
-    <p class="muted">Log in to edit your menu. Changes show on your QR menu within seconds.</p>
-    <div><label for="lEmail">Email</label><input id="lEmail" type="email" autocomplete="username" inputmode="email" required></div>
-    <div><label for="lPass">Password</label><input id="lPass" type="password" autocomplete="current-password" required></div>
-    <p id="loginErr" class="err" role="alert" hidden></p>
-    <p id="loginOk" class="muted" role="status" hidden></p>
-    <button id="loginBtn" class="btn primary" type="submit">Log in</button>
-    <button id="forgot" class="link" type="button">Forgot password?</button>
-  </form>
-  <form id="fPass" class="card" novalidate style="margin-top:14px">
-    <h2 style="font-family:var(--font-display);font-weight:800;font-size:1.2rem">Manager? Use your passcode</h2>
-    <p class="muted">Managers can edit the menu, prices and sold-out dishes. Type the passcode your owner gave you. No email needed.</p>
-    <div><label for="pCode">Passcode</label><input id="pCode" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
-    <p id="passErr" class="err" role="alert" hidden></p>
-    <button id="passBtn" class="btn primary" type="submit">Enter</button>
-  </form>
+  <div class="lgShell">
+    <div class="lgForm">
+      <div class="lgBrand"><img src="icon-192.png" alt="" width="54" height="54"></div>
+      <h1>Log in</h1>
+      <p class="muted sub">Edit your menu. Changes show on your QR menu within seconds.</p>
+      <button id="gBtn" type="button"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.5 5.8c4.4-4.1 7.1-10.1 7.1-17.5z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.9-6.1C.9 16.4 0 20.100 0 24s.9 7.600 2.600 10.800l7.900-6.100z"/><path fill="#34A853" d="M24 48c6.500 0 11.900-2.100 15.900-5.800l-7.500-5.800c-2.100 1.400-4.800 2.300-8.400 2.300-6.300 0-11.600-4.100-13.500-9.800l-7.900 6.100C6.500 42.600 14.600 48 24 48z"/></svg>Continue with Google</button>
+      <p id="gHint" class="muted" style="font-size:.78rem;text-align:center;margin-top:-6px">Use the same Google email your cafe was set up with.</p>
+      <div class="lgOr">or log in with email</div>
+      <form id="fLogin" novalidate style="display:flex;flex-direction:column;gap:14px">
+        <div><label for="lEmail" class="sr">Email</label><div class="lgIn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v12H3zM3 7l9 6 9-6"/></svg><input id="lEmail" type="email" placeholder="you@cafe.com" autocomplete="username" inputmode="email" required></div></div>
+        <div>
+          <div class="lgRow"><label for="lPass">Password</label><button id="forgot" class="link" type="button">Forgot password?</button></div>
+          <div class="lgIn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11h14v10H5zM8 11V8a4 4 0 018 0v3"/></svg><input id="lPass" type="password" placeholder="Your password" autocomplete="current-password" required><button id="eye" class="eye" type="button" aria-label="Show password"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 100-6 3 3 0 000 6z"/></svg></button></div>
+        </div>
+        <p id="loginErr" class="err" role="alert" hidden></p>
+        <p id="loginOk" class="muted" role="status" hidden></p>
+        <button id="loginBtn" class="btn primary" type="submit">Log in</button>
+      </form>
+      <form id="fPass" class="lgPass" novalidate>
+        <h2>Manager? Use your passcode</h2>
+        <p class="muted" style="font-size:.85rem">Type the passcode your owner gave you. No email needed.</p>
+        <div class="lgIn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 11h14v10H5zM8 11V8a4 4 0 018 0v3"/></svg><input id="pCode" placeholder="Passcode" maxlength="12" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
+        <p id="passErr" class="err" role="alert" hidden></p>
+        <button id="passBtn" class="btn primary" type="submit">Enter</button>
+      </form>
+      <p class="lgFoot">No account yet? <a id="lgNew" href="https://wa.me/918019314110" target="_blank" rel="noopener">Contact Brand Boost Studio</a></p>
+    </div>
+    <div class="lgArt" aria-hidden="true">
+      <svg viewBox="0 0 400 520" preserveAspectRatio="xMidYMid slice"><path d="M0 0h400v520H0z" fill="rgba(0,0,0,.18)"/><path d="M0 60C90 20 150 110 230 80S340 20 400 60V0H0z" fill="rgba(255,255,255,.10)"/><path d="M0 170C80 120 140 230 230 190S350 120 400 170V60C340 20 290 120 230 80S90 20 0 60z" fill="rgba(255,255,255,.13)"/><path d="M0 300C90 250 150 360 240 320S350 250 400 300V170C350 120 300 230 230 190S80 120 0 170z" fill="rgba(255,255,255,.16)"/><path d="M0 430C100 380 160 490 250 450S350 380 400 430V300C350 250 300 360 240 320S90 250 0 300z" fill="var(--saffron)" opacity=".75"/><path d="M0 520V430C100 380 160 490 250 450S350 380 400 430V520z" fill="rgba(0,0,0,.25)"/></svg>
+      <b>Run your cafe from one panel<small>Menu, orders, reports and staff, all in one place.</small></b>
+    </div>
+  </div>
 </div>
 
 <div id="app" hidden>
@@ -330,6 +379,10 @@ body.mgr .cat-head [data-act="editcat"], body.mgr #addCat { display: none; }
     <section id="subBanner" class="banner" role="status" hidden style="order:-2"></section>
 
     <div id="panel" class="stack" hidden>
+      <section id="paneMore" data-pane="more" class="stack">
+        <h2 class="sec-title">All services</h2>
+        <div class="svc" id="svcMore"></div>
+      </section>
       <section id="paneHome" data-pane="home" class="stack">
         <div class="hero"><div class="hl" id="hLogo"></div><div style="flex:1;min-width:160px"><h2 id="hName"></h2><p id="hTag"></p><div class="chips" id="hChips"></div></div></div>
         <h2 class="sec-title" style="margin-top:6px">Your services</h2>
@@ -696,6 +749,23 @@ $("fLogin").addEventListener("submit", async function (e) {
   catch (x) { err.textContent = authMsg(x); err.hidden = false; }
   btn.disabled = false;
 });
+$("eye").addEventListener("click", function () { var p = $("lPass"); p.type = p.type === "password" ? "text" : "password"; $("eye").setAttribute("aria-label", p.type === "password" ? "Show password" : "Hide password"); });
+$("gBtn").addEventListener("click", async function () {
+  var err = $("loginErr"); err.hidden = true; $("loginOk").hidden = true;
+  var btn = $("gBtn"); btn.disabled = true;
+  try { await F.authMod.signInWithPopup(F.auth, new F.authMod.GoogleAuthProvider()); }
+  catch (x) {
+    var c = String((x && x.code) || "");
+    if (c.indexOf("popup-closed") < 0 && c.indexOf("cancelled") < 0) {
+      err.textContent = c.indexOf("popup-blocked") >= 0 ? "Your browser blocked the Google window. Allow pop-ups for this site and try again."
+        : c.indexOf("unauthorized-domain") >= 0 ? "This website address is not allowed for Google login yet. Ask Brand Boost Studio."
+        : c.indexOf("operation-not-allowed") >= 0 ? "Google login is not switched on yet. Ask Brand Boost Studio."
+        : c.indexOf("network") >= 0 ? "No internet. Check your connection and try again." : "Could not log in with Google. Try again or use your email.";
+      err.hidden = false;
+    }
+  }
+  btn.disabled = false;
+});
 $("forgot").addEventListener("click", async function () {
   var err = $("loginErr"), ok = $("loginOk"); err.hidden = true; ok.hidden = true;
   var email = $("lEmail").value.trim();
@@ -854,19 +924,19 @@ function drawBnav() {
   });
   var pl = $("posLink");
   if (pl && !pl.hidden) h += '<a href="' + esc(pl.getAttribute("href") || "pos.html") + '" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + ICON.ordering + '"/></svg>Orders</a>';
-  h += '<button type="button" data-bn="__more"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>More</button>';
+  h += '<button type="button" data-bn="__more"' + (curPane === "more" ? ' aria-current="page"' : "") + '><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>More</button>';
   $("bnav").innerHTML = h;
 }
 $("bnav").addEventListener("click", function (e) {
   var b = e.target.closest("[data-bn]"); if (!b) return;
-  if (b.dataset.bn === "__more") document.body.classList.toggle("navopen"); else showPane(b.dataset.bn);
+  showPane(b.dataset.bn === "__more" ? "more" : b.dataset.bn);
 });
 function showPane(id) {
   var n = NAV.filter(function (x) { return x.id === id; })[0];
   if (id === "__pro") id = proStatus(restaurant || {}).on ? "staff" : "pro";
   else if (n && navLocked(n)) id = lockTarget(n);
   if (restaurant && subStatus(restaurant.sub).state === "locked") id = "plan";
-  if (me && !NAV.some(function (x) { return x.id === id && x.mgr; }) && id !== "pro") id = "home";
+  if (me && !NAV.some(function (x) { return x.id === id && x.mgr; }) && id !== "pro" && id !== "more") id = "home";
   curPane = id; applyPane();
   document.body.classList.remove("navopen");
   window.scrollTo(0, 0);
@@ -894,9 +964,10 @@ function drawHome() {
   }).join("");
   var links = '<a href="' + esc($("viewLink").href) + '" target="_blank" rel="noopener">' + svgI("menu") + "<b>View my menu</b><span>See what customers see</span></a>" +
     (isPremium(r) ? '<a href="' + esc($("posLink").href) + '" target="_blank" rel="noopener">' + svgI("ordering") + "<b>Orders and POS</b><span>Live orders for your staff</span></a>" : "");
-  $("svc").innerHTML = links + cards;
+  $("svc").innerHTML = links + cards; $("svcMore").innerHTML = links + cards;
 }
 $("svc").addEventListener("click", function (e) { var b = e.target.closest("[data-nav]"); if (b) showPane(b.dataset.nav); });
+$("svcMore").addEventListener("click", function (e) { var b = e.target.closest("[data-nav]"); if (b) showPane(b.dataset.nav); });
 
 // ---------- Pro bundle: banner for owners without it, staff logins for owners with it
 var proTried = false, staffDocs = [];
