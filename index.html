@@ -507,6 +507,22 @@ body.cartOn footer .wrap { padding-bottom: 150px; }
 .rdy { margin-top: 10px; width: 100%; }
 @keyframes payin { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 .sgb { font: inherit; font-weight: 700; font-size: .85rem; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1.5px solid var(--saffron); background: var(--surface); color: var(--ink); cursor: pointer; }
+/* Motion polish (cafe colours stay the cafe's own) */
+@media (prefers-reduced-motion: no-preference) {
+  .tab { transition: background .25s, color .25s, transform .2s, box-shadow .25s; }
+  .tab[aria-current="true"] { animation: tabPop .4s cubic-bezier(.3,1.6,.5,1) both; box-shadow: 0 4px 14px rgba(0,0,0,.25); }
+  @keyframes tabPop { from { transform: scale(.88); } }
+  .sec:not([hidden]) { animation: secIn .45s cubic-bezier(.2,.8,.2,1) both; }
+  @keyframes secIn { from { opacity: 0; transform: translateY(14px); } }
+  .item { transition: transform .25s cubic-bezier(.2,.8,.2,1), box-shadow .25s; }
+  .item:hover { transform: translateY(-2px); }
+  .addb { transition: transform .15s; }
+  .addb:active { transform: scale(.92); }
+  .cartbar { animation: cartUp .5s cubic-bezier(.2,.9,.3,1.2) both; }
+  @keyframes cartUp { from { transform: translateY(120%); opacity: 0; } }
+  .cartbar .go { animation: goPulse 2.4s ease-in-out infinite; }
+  @keyframes goPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+}
 </style>
 </head>
 <body>
