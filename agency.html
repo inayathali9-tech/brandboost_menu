@@ -213,6 +213,15 @@ body::after { width: 58vmax; height: 58vmax; right: -24vmax; bottom: -26vmax; ba
   .lgIn input:focus { box-shadow: 0 0 0 3px rgba(217,169,58,.45); transition: box-shadow .25s; }
 }
 @media (prefers-color-scheme: dark) { .card, .svc button, .svc a { border-color: rgba(255,255,255,.12); box-shadow: 0 10px 30px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.08); } .svc button::after, .svc a::after { background: var(--surface); } }
+/* v3 fixes: no sideways scroll, no white band on phone login, button row for paying */
+html, body { overflow-x: clip; max-width: 100%; }
+body::before, body::after { display: none; }
+body { background-image: radial-gradient(70vmax 60vmax at 0% 0%, rgba(217,169,58,.26), transparent 62%), radial-gradient(70vmax 60vmax at 100% 100%, rgba(60,80,220,.24), transparent 62%); background-attachment: fixed; background-size: 140% 140%; }
+@media (prefers-reduced-motion: no-preference) { body { animation: pmAurora 16s ease-in-out infinite alternate; } @keyframes pmAurora { from { background-position: 0% 0%; } to { background-position: 100% 100%; } } }
+html.lg { background: #060A22; }
+@media (max-width: 819px) { html.lg body { background: #060A22; animation: none; } .lgArt { height: 100vh; height: 100lvh; } }
+.payBtns { display: flex; gap: 8px; flex-wrap: wrap; }
+.payBtns .btn { flex: 1 1 150px; text-align: center; justify-content: center; }
 </style>
 </head>
 <body>
@@ -285,6 +294,8 @@ body::after { width: 58vmax; height: 58vmax; right: -24vmax; bottom: -26vmax; ba
     <p id="paidNow" class="muted"></p>
     <p class="grp">Tier</p>
     <div class="radios" id="paidTier"></div>
+    <div><label for="pMonthly">Monthly price for this cafe (₹)</label><input id="pMonthly" type="number" min="1" step="1" inputmode="numeric">
+      <p class="muted" style="margin-top:4px">Each cafe can have its own price. A year costs 11 months, so one month is free. The cafe owner sees this amount.</p></div>
     <p class="grp">Billing</p>
     <div class="radios" id="paidPlans"></div>
     <div><label for="pDate">Paid until</label><input id="pDate" type="date">
@@ -459,7 +470,7 @@ body::after { width: 58vmax; height: 58vmax; right: -24vmax; bottom: -26vmax; ba
 <script type="module">
 import { start } from "./firebase-config.js";
 import { SAMPLE } from "./sample-menu.js";
-import { UPI_ID, PAY_WHATSAPP, PRO, proPrice, proStatus, TIERS, PERIODS, priceOf, tierOf, subStatus, nextDue, addMonths, endOfDay, fmtDate, rupees, menuItems } from "./shared.js";
+import { UPI_ID, PAY_WHATSAPP, PRO, proPrice, proStatus, TIERS, PERIODS, priceOf, priceFor, monthlyOf, tierOf, subStatus, nextDue, addMonths, endOfDay, fmtDate, rupees, menuItems } from "./shared.js";
 
 var $ = function (id) { return document.getElementById(id); };
 function esc(t) {
@@ -549,7 +560,7 @@ function subscribe() {
     ownersOk = true; ready.o = true; draw();
   }, function () { ownersOk = false; ready.o = true; draw(); }));
   unsubs.push(fs.onSnapshot(fs.collection(db, "restaurants"), function (s) {
-    cafes = s.docs.map(function (d) { return { id: d.id, name: d.data().name || d.id, sub: d.data().sub || null, tier: tierOf(d.data()), review: ((d.data().links || {}).review) || "", wa: ((d.data().links || {}).whatsapp) || "", pro: d.data().pro || null, chatbot: !!d.data().chatbot, games: d.data().games || null, sessionMins: d.data().sessionMins == null ? 120 : Number(d.data().sessionMins), cats: (d.data().categories || []).map(function (k) { return { id: k.id, name: k.name }; }), tableCodes: !!d.data().tableCodes, tables: parseInt(d.data().tables, 10) || 0 }; })
+    cafes = s.docs.map(function (d) { return { id: d.id, name: d.data().name || d.id, sub: d.data().sub || null, tier: tierOf(d.data()), review: ((d.data().links || {}).review) || "", wa: ((d.data().links || {}).whatsapp) || "", pro: d.data().pro || null, price: d.data().price || null, chatbot: !!d.data().chatbot, games: d.data().games || null, sessionMins: d.data().sessionMins == null ? 120 : Number(d.data().sessionMins), cats: (d.data().categories || []).map(function (k) { return { id: k.id, name: k.name }; }), tableCodes: !!d.data().tableCodes, tables: parseInt(d.data().tables, 10) || 0 }; })
       .sort(function (a, b) { return a.name.localeCompare(b.name); });
     ready.c = true; draw();
     loadViews(cafes.map(function (c) { return c.id; }).filter(function (id) { return viewsById[id] === undefined; }));
@@ -672,7 +683,7 @@ $("cafes").addEventListener("click", async function (e) {
 });
 
 // ---------- mark paid
-var paidFor = null, dateTouched = false;
+var monthTouched = false, paidFor = null, dateTouched = false;
 function pad(n) { return (n < 10 ? "0" : "") + n; }
 function toInput(ms) { var d = new Date(ms); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); }
 function fromInput(v) {
@@ -681,9 +692,11 @@ function fromInput(v) {
 }
 function chosenPlan() { var r = document.querySelector('#paidPlans input:checked'); return r ? r.value : "monthly"; }
 function chosenTier() { var r = document.querySelector('#paidTier input:checked'); return r ? r.value : "standard"; }
-function drawPeriods(tier, cur) {
+function curMonthly(tier) { var n = Math.round(Number($("pMonthly").value)); return n > 0 ? n : TIERS[tier].monthly; }
+function drawPeriods(tier, cur, monthly) {
+  if (monthly == null) monthly = curMonthly(tier);
   $("paidPlans").innerHTML = Object.keys(PERIODS).map(function (k) {
-    return '<label><input type="radio" name="plan" value="' + k + '"' + (k === cur ? " checked" : "") + "> " + PERIODS[k].label + " " + rupees(priceOf(tier, k)) + " per " + PERIODS[k].per + "</label>";
+    return '<label><input type="radio" name="plan" value="' + k + '"' + (k === cur ? " checked" : "") + "> " + PERIODS[k].label + " " + rupees(priceFor({ tier: tier, price: { monthly: monthly } }, k)) + " per " + PERIODS[k].per + (k === "yearly" ? " (12 months for the price of 11)" : "") + "</label>";
   }).join("");
 }
 function suggestDate() {
@@ -691,7 +704,7 @@ function suggestDate() {
   $("pDate").value = toInput(nextDue(c ? c.sub : null, chosenPlan()));
 }
 function openPaid(id) {
-  paidFor = id; dateTouched = false;
+  paidFor = id; dateTouched = false; monthTouched = false;
   var c = cafes.filter(function (x) { return x.id === id; })[0] || { sub: null, tier: "standard" };
   var cur = c.sub && PERIODS[c.sub.plan] ? c.sub.plan : "monthly";
   $("paidTitle").textContent = "Mark paid: " + (c.name || id);
@@ -699,13 +712,15 @@ function openPaid(id) {
   $("paidTier").innerHTML = Object.keys(TIERS).map(function (k) {
     return '<label><input type="radio" name="tier" value="' + k + '"' + (k === c.tier ? " checked" : "") + "> " + TIERS[k].label + " " + rupees(TIERS[k].monthly) + " a month or " + rupees(TIERS[k].yearly) + " a year</label>";
   }).join("");
-  drawPeriods(c.tier, cur);
+  $("pMonthly").value = monthlyOf(c); monthTouched = !!(c.price && c.price.monthly);
+  drawPeriods(c.tier, cur, monthlyOf(c));
   suggestDate();
   $("removePlan").hidden = !c.sub;
   $("paidErr").hidden = true;
   $("dlgPaid").showModal();
 }
-$("paidTier").addEventListener("change", function () { drawPeriods(chosenTier(), chosenPlan()); if (!dateTouched) suggestDate(); });
+$("paidTier").addEventListener("change", function () { if (!monthTouched) $("pMonthly").value = TIERS[chosenTier()].monthly; drawPeriods(chosenTier(), chosenPlan()); if (!dateTouched) suggestDate(); });
+$("pMonthly").addEventListener("input", function () { monthTouched = true; drawPeriods(chosenTier(), chosenPlan()); });
 $("paidPlans").addEventListener("change", function () { if (!dateTouched) suggestDate(); });
 $("pDate").addEventListener("input", function () { dateTouched = true; });
 $("cancelPaid").addEventListener("click", function () { $("dlgPaid").close(); });
@@ -714,9 +729,10 @@ $("fPaid").addEventListener("submit", async function (e) {
   $("paidErr").hidden = true;
   var until = fromInput($("pDate").value);
   if (!until) return formErr("paidErr", "Pick the paid-until date.");
-  var plan = chosenPlan(), tier = chosenTier();
-  var sub = { plan: plan, tier: tier, paidUntil: until, paidOn: Date.now(), amount: priceOf(tier, plan) };
-  if (await run(F.fs.updateDoc(F.fs.doc(F.db, "restaurants", paidFor), { sub: sub, tier: tier }), "Saved. " + TIERS[tier].label + " until " + fmtDate(until))) $("dlgPaid").close();
+  var plan = chosenPlan(), tier = chosenTier(), mo = curMonthly(tier);
+  var custom = mo !== TIERS[tier].monthly ? { monthly: mo } : null;
+  var sub = { plan: plan, tier: tier, paidUntil: until, paidOn: Date.now(), amount: priceFor({ tier: tier, price: custom }, plan) };
+  if (await run(F.fs.updateDoc(F.fs.doc(F.db, "restaurants", paidFor), { sub: sub, tier: tier, price: custom }), "Saved. " + TIERS[tier].label + " until " + fmtDate(until))) $("dlgPaid").close();
 });
 $("removePlan").addEventListener("click", async function () {
   if (await run(F.fs.updateDoc(F.fs.doc(F.db, "restaurants", paidFor), { sub: null }), "Plan removed. Menu will not switch off")) $("dlgPaid").close();
@@ -788,7 +804,7 @@ function drawCodes() {
 function remind(id) {
   var c = cafes.filter(function (x) { return x.id === id; })[0];
   if (!c || !c.sub) return;
-  var due = c.sub.paidUntil, late = due < Date.now(), amt = priceOf(c.tier, c.sub.plan);
+  var due = c.sub.paidUntil, late = due < Date.now(), amt = priceFor(c, c.sub.plan);
   var msg = "Hello, this is a friendly reminder from Brand Boost Studio. The " + (c.tier === "premium" ? "Premium" : "Standard") + " digital menu plan for " + c.name + " (" + rupees(amt) + ") " + (late ? "was due on " : "is due on ") + fmtDate(due) + ". " +
     "You can pay by UPI to " + UPI_ID + " or in cash. Please send a screenshot once paid. Thank you!";
   var d = String(c.wa || "").replace(/\D/g, ""); if (d.length === 10) d = "91" + d;
@@ -827,7 +843,7 @@ function openInvoice(id) {
   var c = cafes.filter(function (x) { return x.id === id; })[0]; if (!c) return;
   invFor = id; $("ivTitle").textContent = "Invoice for " + c.name; $("ivErr").hidden = true;
   $("ivNo").value = nextInvNo(); $("ivTo").value = c.name;
-  var amt = c.sub ? priceOf(c.tier, c.sub.plan) : priceOf(c.tier, "monthly"), plan = c.sub && c.sub.plan === "yearly" ? "yearly" : "monthly";
+  var amt = c.sub ? priceFor(c, c.sub.plan) : priceFor(c, "monthly"), plan = c.sub && c.sub.plan === "yearly" ? "yearly" : "monthly";
   $("ivD1").value = (c.tier === "premium" ? "Premium" : "Standard") + " QR menu, " + plan + " plan"; $("ivA1").value = amt;
   ["2", "3"].forEach(function (n) { $("ivD" + n).value = ""; $("ivA" + n).value = ""; });
   $("ivDis").value = ""; $("ivSt").value = "due"; $("dlgInv").showModal();

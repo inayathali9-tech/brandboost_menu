@@ -409,6 +409,15 @@ body::after { width: 58vmax; height: 58vmax; right: -24vmax; bottom: -26vmax; ba
   .lgIn input:focus { box-shadow: 0 0 0 3px rgba(217,169,58,.45); transition: box-shadow .25s; }
 }
 @media (prefers-color-scheme: dark) { .card, .svc button, .svc a { border-color: rgba(255,255,255,.12); box-shadow: 0 10px 30px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.08); } .svc button::after, .svc a::after { background: var(--surface); } }
+/* v3 fixes: no sideways scroll, no white band on phone login, button row for paying */
+html, body { overflow-x: clip; max-width: 100%; }
+body::before, body::after { display: none; }
+body { background-image: radial-gradient(70vmax 60vmax at 0% 0%, rgba(217,169,58,.26), transparent 62%), radial-gradient(70vmax 60vmax at 100% 100%, rgba(60,80,220,.24), transparent 62%); background-attachment: fixed; background-size: 140% 140%; }
+@media (prefers-reduced-motion: no-preference) { body { animation: pmAurora 16s ease-in-out infinite alternate; } @keyframes pmAurora { from { background-position: 0% 0%; } to { background-position: 100% 100%; } } }
+html.lg { background: #060A22; }
+@media (max-width: 819px) { html.lg body { background: #060A22; animation: none; } .lgArt { height: 100vh; height: 100lvh; } }
+.payBtns { display: flex; gap: 8px; flex-wrap: wrap; }
+.payBtns .btn { flex: 1 1 150px; text-align: center; justify-content: center; }
 </style>
 </head>
 <body>
@@ -726,7 +735,7 @@ body::after { width: 58vmax; height: 58vmax; right: -24vmax; bottom: -26vmax; ba
 
 <script type="module">
 import { RID, start, HAS_R, routeByEmail } from "./firebase-config.js";
-import { customersFrom, customerFilter, dishInsights, summaryText, validUpi, PRO_NEW, istDate, dayRange, summarize, tsMs, logEntry, PRO, PRO_FEATURES, proStatus, TIERS, tierOf, isPremium, PREMIUM_FEATURES, GRACE_DAYS, UPI_ID, PAY_WHATSAPP, DEFAULT_THEME, PRESETS, validTheme, applyTheme, contrast, subStatus, fmtDate, shrinkPhoto, safeImg, menuItems } from "./shared.js";
+import { customersFrom, customerFilter, dishInsights, summaryText, validUpi, PRO_NEW, istDate, dayRange, summarize, tsMs, logEntry, PRO, PRO_FEATURES, proStatus, TIERS, tierOf, isPremium, PREMIUM_FEATURES, GRACE_DAYS, UPI_ID, upiLink, priceFor, monthlyOf, billNote, PAY_WHATSAPP, DEFAULT_THEME, PRESETS, validTheme, applyTheme, contrast, subStatus, fmtDate, shrinkPhoto, safeImg, menuItems } from "./shared.js";
 
 var $ = function (id) { return document.getElementById(id); };
 function esc(t) {
@@ -785,7 +794,7 @@ setTimeout(function () { var b = document.getElementById("boot"); if (b && !b.hi
 function onUser(u) {
   user = u;
   $("boot").hidden = true;
-  $("login").hidden = !!u;
+  $("login").hidden = !!u; document.documentElement.classList.toggle("lg", !u);
   $("app").hidden = !u;
   me = null; document.body.classList.remove("mgr");
   if (u && !u.email) { personInit(u); return; }
@@ -1294,8 +1303,9 @@ function drawSub(st) {
   card.style.order = urgent ? "-1" : "1";
   card.hidden = false;
   var tl = TIERS[tierOf(restaurant)];
-  var m = { label: "Monthly", price: tl.monthly, per: "month" }, y = { label: "Yearly", price: tl.yearly };
+  var m = { label: "Monthly", price: priceFor(restaurant, "monthly"), per: "month" }, y = { label: "Yearly", price: priceFor(restaurant, "yearly") };
   var saving = m.price * 12 - y.price;
+  var cn = restaurant.name || RID, payM = upiLink(UPI_ID, "Brand Boost Studio", m.price, billNote(cn, "monthly")), payY = upiLink(UPI_ID, "Brand Boost Studio", y.price, billNote(cn, "yearly"));
   var last = restaurant.sub && restaurant.sub.paidOn ? '<p class="muted">Last payment noted: ' + fmtDate(restaurant.sub.paidOn) + ".</p>" : "";
   var wa = "https://wa.me/" + PAY_WHATSAPP + "?text=" + encodeURIComponent("Hi Brand Boost Studio, I have paid for the menu of " + (restaurant.name || RID) + " (" + RID + "). Screenshot attached.");
   card.innerHTML =
@@ -1303,7 +1313,7 @@ function drawSub(st) {
     "<p>" + pill + esc(line) + "</p>" + last +
     '<div class="plans">' +
       '<div class="plan"><span class="pl">' + m.label + "</span><b>₹" + m.price.toLocaleString("en-IN") + '</b><span class="muted">per ' + m.per + "</span></div>" +
-      '<div class="plan best"><span class="pl">' + y.label + "</span><b>₹" + y.price.toLocaleString("en-IN") + '</b><span class="save">Save ₹' + saving.toLocaleString("en-IN") + " a year</span></div>" +
+      '<div class="plan best"><span class="pl">' + y.label + "</span><b>₹" + y.price.toLocaleString("en-IN") + '</b><span class="save">12 months for the price of 11. Save ₹' + saving.toLocaleString("en-IN") + "</span></div>" +
     "</div>" +
     '<div class="pay">' +
       '<img class="qr" src="fampay-qr.png" alt="UPI QR code for ' + UPI_ID + '" width="176" height="176">' +
@@ -1314,7 +1324,9 @@ function drawSub(st) {
           "<li>We mark it paid in our panel and your plan carries on.</li>" +
         "</ol>" +
         '<div class="upi">UPI ID <code>' + UPI_ID + '</code><button class="btn small" type="button" data-act="copyupi">Copy</button></div>' +
-        '<a class="btn primary" href="' + esc(wa) + '" target="_blank" rel="noopener" style="align-self:flex-start">Send screenshot on WhatsApp</a>' +
+        '<div class="payBtns"><a class="btn primary" href="' + esc(payM) + '">Pay ₹' + m.price.toLocaleString("en-IN") + ' monthly</a><a class="btn primary" href="' + esc(payY) + '">Pay ₹' + y.price.toLocaleString("en-IN") + ' yearly</a></div>' +
+        '<p class="muted" style="font-size:.8rem">Opens GPay, PhonePe or Paytm with the amount and a short note already filled in.</p>' +
+        '<a class="btn" href="' + esc(wa) + '" target="_blank" rel="noopener" style="align-self:flex-start">Send screenshot on WhatsApp</a>' +
       "</div>" +
     "</div>" +
     '<p class="muted">After the due date you get ' + GRACE_DAYS + " extra days before the menu switches off.</p>";
@@ -1390,7 +1402,7 @@ function drawPrem() {
   $("premSet").hidden = !prem;
   $("posLink").hidden = !prem;
   if (!prem) {
-    var P = TIERS.premium, S = TIERS.standard;
+    var P = TIERS.premium, S = { monthly: monthlyOf(restaurant), yearly: priceFor(restaurant, "yearly") };
     $("upPrice").textContent = "Premium is ₹" + P.monthly + " per month or ₹" + P.yearly.toLocaleString("en-IN") + " per year. You are on Standard (₹" + S.monthly + " per month or ₹" + S.yearly.toLocaleString("en-IN") + " per year).";
     $("upList").innerHTML = PREMIUM_FEATURES.map(function (f) { return "<li>" + esc(f) + "</li>"; }).join("");
     $("upBtn").href = "https://wa.me/" + PAY_WHATSAPP + "?text=" + encodeURIComponent("Hi Brand Boost Studio, I would like to upgrade the menu of " + (restaurant.name || RID) + " (" + RID + ") to Premium.");

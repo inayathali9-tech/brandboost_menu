@@ -523,6 +523,25 @@ body.cartOn footer .wrap { padding-bottom: 150px; }
   .cartbar .go { animation: goPulse 2.4s ease-in-out infinite; }
   @keyframes goPulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.06); } }
 }
+/* More motion for guests */
+@media (prefers-reduced-motion: no-preference) {
+  .item { position: relative; overflow: hidden; }
+  .item::after { content: ""; position: absolute; top: 0; bottom: 0; width: 35%; left: -60%; background: linear-gradient(100deg, transparent, rgba(255,255,255,.28), transparent); transform: skewX(-18deg); pointer-events: none; }
+  .item:hover::after, .item:active::after { animation: itemShine .9s ease; }
+  @keyframes itemShine { to { left: 130%; } }
+  .item img, .cpic img { transition: transform .6s cubic-bezier(.2,.8,.2,1); }
+  .item:hover img { transform: scale(1.06); }
+  .sec-head h2 { animation: headIn .6s cubic-bezier(.2,.8,.2,1) both; }
+  @keyframes headIn { from { opacity: 0; transform: translateX(-18px); letter-spacing: .08em; } }
+  .sec-head .count { animation: headIn .8s .1s cubic-bezier(.2,.8,.2,1) both; }
+  .tabs-bar { animation: barDrop .6s cubic-bezier(.2,.9,.3,1.2) both; }
+  @keyframes barDrop { from { transform: translateY(-100%); opacity: 0; } }
+  .addb:not(:active) { animation: addBreath 3.2s ease-in-out infinite; }
+  @keyframes addBreath { 0%, 88%, 100% { transform: scale(1); } 94% { transform: scale(1.08); } }
+  .cartbar { box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+  .cartbar::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,.3) 50%, transparent 70%); background-size: 250% 100%; animation: cartSheen 4s linear infinite; pointer-events: none; }
+  @keyframes cartSheen { from { background-position: 150% 0; } to { background-position: -100% 0; } }
+}
 </style>
 </head>
 <body>

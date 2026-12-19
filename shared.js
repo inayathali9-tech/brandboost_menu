@@ -3,7 +3,7 @@
 // ---------- plans and the payment lock
 // Two tiers, each billed monthly or yearly. The tier is stored on the cafe ("tier"); the paid period on "sub".
 export const TIERS = {
-  standard: { label: "Standard", monthly: 179, yearly: 1999 },
+  standard: { label: "Standard", monthly: 239, yearly: 2629 },
   premium: { label: "Premium", monthly: 400, yearly: 4400 }
 };
 export const PERIODS = {
@@ -11,6 +11,19 @@ export const PERIODS = {
   yearly: { label: "Yearly", months: 12, per: "year" }
 };
 export function priceOf(tier, period) { return (TIERS[tier] || TIERS.standard)[period === "yearly" ? "yearly" : "monthly"]; }
+// Every cafe can have its own monthly price (set by the agency in rest.price.monthly). A year costs 11 months: one month free.
+export function monthlyOf(rest) {
+  var c = rest && rest.price && Number(rest.price.monthly);
+  return c > 0 ? Math.round(c) : (TIERS[tierOf(rest)] || TIERS.standard).monthly;
+}
+export function priceFor(rest, period) {
+  var hasCustom = rest && rest.price && Number(rest.price.monthly) > 0;
+  if (!hasCustom) return priceOf(tierOf(rest), period);
+  var m = monthlyOf(rest);
+  return period === "yearly" ? m * 11 : m;
+}
+// Short note for paying the agency by UPI, e.g. "Menu monthly Al Arabian Coffee Shop" (UPI apps cut notes at about 50 characters)
+export function billNote(cafe, period) { return ("Menu " + (period === "yearly" ? "yearly" : "monthly") + " " + String(cafe || "").trim()).slice(0, 48).trim(); }
 export function tierOf(rest) { return rest && rest.tier === "premium" ? "premium" : "standard"; }
 export function isPremium(rest) { return tierOf(rest) === "premium"; }
 export const STANDARD_FEATURES = [
