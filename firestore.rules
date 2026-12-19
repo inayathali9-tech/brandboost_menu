@@ -18,6 +18,24 @@ service cloud.firestore {
         && request.auth.token.get('email', '') in get(/databases/$(database)/documents/owners/$(rid)).data.emails;
     }
 
+    // Pro bundle is switched on for this cafe (Premium + a paid "pro" period, plus the 3 grace days).
+    function pro(rid) {
+      let r = get(/databases/$(database)/documents/restaurants/$(rid)).data;
+      return r.get('tier', 'standard') == 'premium'
+        && r.get('pro', null) != null
+        && request.time.toMillis() <= r.pro.paidUntil + 259200000;
+    }
+
+    // A person who logged in with a staff passcode. Their phone holds a small "roles" record that points at the
+    // passcode's staff document; deleting that staff document cuts them off straight away.
+    function isPerson(rid, roles) {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/restaurants/$(rid)/roles/$(request.auth.uid))
+        && exists(/databases/$(database)/documents/restaurants/$(rid)/staff/$(get(/databases/$(database)/documents/restaurants/$(rid)/roles/$(request.auth.uid)).data.pid))
+        && pro(rid)
+        && get(/databases/$(database)/documents/restaurants/$(rid)/staff/$(get(/databases/$(database)/documents/restaurants/$(rid)/roles/$(request.auth.uid)).data.pid)).data.role in roles;
+    }
+
     // Agency or one of the cafe's owners (they also run the reception panel).
     function isStaff(rid) { return isAgency() || isCafeOwner(rid); }
 
@@ -30,11 +48,27 @@ service cloud.firestore {
         && (r.get('sub', null) == null || request.time.toMillis() <= r.sub.paidUntil + 259200000);
     }
 
+    // If the agency switched on table codes for this cafe, an order must carry the 4-digit code of its table.
+    // The codes sit in a private document that only staff can read. This rule reads it on the customer's behalf.
+    function codeOk(rid, d) {
+      let r = get(/databases/$(database)/documents/restaurants/$(rid)).data;
+      return r.get('tableCodes', false) != true
+        || (exists(/databases/$(database)/documents/restaurants/$(rid)/private/codes)
+            && d.get('code', '') is string
+            && d.get('code', '') == get(/databases/$(database)/documents/restaurants/$(rid)/private/codes).data.codes.get(d.table, ''));
+    }
+
+    // Today as a number like 20261204, in India time (UTC+5:30). Used by the page-view counter.
+    function dayKey() {
+      let t = timestamp.value(request.time.toMillis() + 19800000);
+      return 'd' + string(t.year() * 10000 + t.month() * 100 + t.day());
+    }
+
     // What a customer is allowed to send when they place an order from their phone.
     function validOrder(rid) {
       let d = request.resource.data;
       return request.auth != null
-        && d.keys().hasOnly(['uid', 'table', 'name', 'phone', 'note', 'items', 'total', 'status', 'source', 'paid', 'stamped', 'createdAt'])
+        && d.keys().hasOnly(['uid', 'table', 'name', 'phone', 'note', 'items', 'total', 'status', 'source', 'paid', 'stamped', 'createdAt', 'code', 'offers'])
         && d.uid == request.auth.uid
         && d.status == 'new' && d.source == 'customer' && d.paid == false && d.stamped == false
         && d.items is list && d.items.size() > 0 && d.items.size() <= 40
@@ -44,43 +78,175 @@ service cloud.firestore {
         && d.phone is string && d.phone.size() == 10
         && d.note is string && d.note.size() <= 200
         && d.createdAt == request.time
-        && orderingOpen(rid);
+        && (!('offers' in d) || d.offers == true)
+        && orderingOpen(rid)
+        && codeOk(rid, d);
     }
 
     // Owner emails for each cafe. Private: only the agency can see or change them.
     match /owners/{rid} {
       allow read, write: if isAgency();
+      // An owner may look up the cafes that list their own email (used to open the right cafe after login).
+      allow list: if request.auth != null
+        && request.auth.token.get('email', '') in resource.data.emails;
     }
 
     // Anyone can read a menu. Only the agency can create or delete a cafe.
-    // A cafe's owners can edit that cafe, but never its plan ("sub") or tier ("tier").
+    // A cafe's owners can edit that cafe, but never its plan ("sub"), its tier ("tier"), its Google review link (links.review), the chatbot and games switches ("chatbot", "games"), how long the menu stays open ("sessionMins"), or the table-code switch ("tableCodes"), or the Pro bundle ("pro"), or its own monthly price ("price").
     match /restaurants/{rid} {
       allow read: if true;
       allow create, delete: if isAgency();
       allow update: if isAgency()
         || (isCafeOwner(rid)
-            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['sub', 'tier']));
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['sub', 'tier', 'chatbot', 'games', 'sessionMins', 'tableCodes', 'pro', 'price'])
+            && request.resource.data.get('links', {}).get('review', '') == resource.data.get('links', {}).get('review', ''));
 
       match /items/{itemId} {
         allow read: if true;
-        allow write: if isStaff(rid);
+        allow write: if isStaff(rid) || isPerson(rid, ['manager']);
+      }
+
+      // The whole menu in one document, so a customer's menu view costs one read. Kept up to date by the admin panel.
+      match /menu/{docId} {
+        allow read: if true;
+        allow write: if isStaff(rid) || isPerson(rid, ['manager']);
+      }
+
+      // The table codes. Private: only staff can read or change them (customers never see them).
+      match /private/{docId} {
+        allow read, write: if isStaff(rid);
+      }
+
+      // Page-view counter, one document ("views") per cafe. The menu page adds 1 at most once a day per phone.
+      // A write may only add exactly 1 to "total" and to today's counter (d20261204 style). Only the agency can read it.
+      match /stats/{docId} {
+        allow read: if isAgency();
+        allow create: if docId == 'views'
+          && request.resource.data.keys().hasOnly(['total', dayKey()])
+          && request.resource.data.total == 1
+          && request.resource.data[dayKey()] == 1;
+        allow update: if docId == 'views'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['total', dayKey()])
+          && request.resource.data.total == resource.data.total + 1
+          && request.resource.data[dayKey()] == resource.data.get(dayKey(), 0) + 1;
       }
 
       // Premium: orders. A customer can place an order and read only their own.
       // Staff (owners and agency) see and manage every order of their cafe.
       match /orders/{orderId} {
-        allow create: if isStaff(rid) || validOrder(rid);
-        allow get: if isStaff(rid) || (request.auth != null && resource.data.uid == request.auth.uid);
-        allow list: if isStaff(rid);
-        allow update, delete: if isStaff(rid);
+        allow create: if isStaff(rid) || isPerson(rid, ['manager', 'waiter']) || validOrder(rid);
+        allow get: if isStaff(rid) || isPerson(rid, ['manager', 'waiter', 'kitchen']) || (request.auth != null && resource.data.uid == request.auth.uid);
+        allow list: if isStaff(rid) || isPerson(rid, ['manager', 'waiter', 'kitchen']);
+        // Manager and waiter can move an order along, mark it paid or cancel it, but not change what was ordered.
+        // Kitchen can only set Preparing or Ready.
+        allow update: if isStaff(rid)
+          || (isPerson(rid, ['manager', 'waiter'])
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'paid', 'paidAt', 'stamped', 'by'])
+              && request.resource.data.status in ['preparing', 'ready', 'done', 'cancelled'])
+          || (isPerson(rid, ['kitchen'])
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'by'])
+              && request.resource.data.status in ['preparing', 'ready']);
+        allow delete: if isStaff(rid);
+      }
+
+      // Premium: "call waiter / ask for bill" taps. A customer can create one; staff read and clear them.
+      match /calls/{callId} {
+        allow create: if request.auth != null
+          && request.resource.data.keys().hasOnly(['uid', 'table', 'kind', 'status', 'createdAt'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.kind in ['waiter', 'bill']
+          && request.resource.data.status == 'new'
+          && request.resource.data.table is string && request.resource.data.table.size() > 0 && request.resource.data.table.size() <= 12
+          && request.resource.data.createdAt == request.time
+          && orderingOpen(rid);
+        allow read, update, delete: if isStaff(rid) || isPerson(rid, ['manager', 'waiter']);
+      }
+
+      // Private feedback (1 to 3 stars). Customers can only add; only staff read it.
+      match /feedback/{fbId} {
+        allow create: if request.auth != null
+          && request.resource.data.keys().hasOnly(['uid', 'stars', 'text', 'table', 'createdAt'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.stars is int && request.resource.data.stars >= 1 && request.resource.data.stars <= 5
+          && request.resource.data.text is string && request.resource.data.text.size() <= 300
+          && request.resource.data.table is string && request.resource.data.table.size() <= 12
+          && request.resource.data.createdAt == request.time
+          && orderingOpen(rid);
+        allow read, delete: if isStaff(rid) || isPerson(rid, ['manager']);
       }
 
       // Premium: loyalty stamps, one document per phone number. A customer can look up their own count by number;
       // only staff can list customers or change stamps.
       match /loyalty/{phone} {
         allow get: if true;
-        allow list: if isStaff(rid);
-        allow write: if isStaff(rid);
+        allow list: if isStaff(rid) || isPerson(rid, ['manager', 'waiter']);
+        allow write: if isStaff(rid) || isPerson(rid, ['manager', 'waiter']);
+      }
+
+      // Pro: activity log. Written by the panels whenever staff change an order, the menu or the staff list.
+      // Nobody can edit or delete an entry (only the agency can clear them). Owners and managers read it.
+      match /log/{logId} {
+        allow create: if request.auth != null && pro(rid)
+          && request.resource.data.keys().hasOnly(['at', 'by', 'role', 'act', 'text'])
+          && request.resource.data.at == request.time
+          && request.resource.data.by is string && request.resource.data.by.size() <= 30
+          && request.resource.data.role in ['owner', 'agency', 'manager', 'waiter', 'kitchen']
+          && request.resource.data.act in ['order', 'menu', 'staff']
+          && request.resource.data.text is string && request.resource.data.text.size() <= 140
+          && (isStaff(rid) || isPerson(rid, [request.resource.data.role]));
+        allow read: if isStaff(rid) || isPerson(rid, ['manager']);
+        allow update: if false;
+        allow delete: if isAgency();
+      }
+
+      // Pro: one document per staff member. The document id is their passcode (6 to 12 letters or digits).
+      // A phone can read one only by knowing its id, so the list of passcodes stays hidden. Only the owner or agency add and remove people.
+      match /staff/{pass} {
+        allow get: if request.auth != null && pro(rid);
+        allow list, delete: if isStaff(rid);
+        allow create, update: if isStaff(rid) && pro(rid)
+          && pass.matches('[A-Za-z0-9]{6,12}')
+          && request.resource.data.keys().hasOnly(['name', 'role', 'tables', 'createdAt'])
+          && request.resource.data.role in ['manager', 'waiter', 'kitchen']
+          && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 30
+          && request.resource.data.tables is string && request.resource.data.tables.size() <= 40;
+      }
+
+      // Pro: a phone that typed a valid passcode keeps a "roles" record pointing at it.
+      // Pro: phones that want push alerts. Staff write their own phone; the Cloudflare helper reads them with its service key. Nobody else reads.
+      match /push/{pid} {
+        allow create, update: if request.auth != null && pro(rid)
+          && request.resource.data.keys().hasOnly(['endpoint', 'p256dh', 'auth', 'role', 'tables', 'name', 'at'])
+          && request.resource.data.endpoint is string && request.resource.data.endpoint.size() <= 600
+          && request.resource.data.p256dh is string && request.resource.data.p256dh.size() <= 120
+          && request.resource.data.auth is string && request.resource.data.auth.size() <= 60
+          && request.resource.data.role in ['owner', 'manager', 'waiter', 'kitchen']
+          && request.resource.data.get('tables', '') is string && request.resource.data.get('tables', '').size() <= 120
+          && request.resource.data.get('name', '') is string && request.resource.data.get('name', '').size() <= 30
+          && (isStaff(rid) || isPerson(rid, [request.resource.data.role]));
+        allow delete: if request.auth != null && (isStaff(rid) || isPerson(rid, ['manager', 'waiter', 'kitchen']));
+        allow read: if false;
+      }
+
+      // Pro: a customer who asked to be told when their order is ready. Only the Cloudflare helper reads it, then deletes it.
+      match /orderpush/{oid} {
+        allow create: if request.auth != null && pro(rid)
+          && request.resource.data.keys().hasOnly(['endpoint', 'p256dh', 'auth', 'at'])
+          && request.resource.data.endpoint is string && request.resource.data.endpoint.size() <= 600
+          && request.resource.data.p256dh is string && request.resource.data.p256dh.size() <= 120
+          && request.resource.data.auth is string && request.resource.data.auth.size() <= 60
+          && get(/databases/$(database)/documents/restaurants/$(rid)/orders/$(oid)).data.uid == request.auth.uid;
+        allow update, read: if false;
+        allow delete: if request.auth != null && get(/databases/$(database)/documents/restaurants/$(rid)/orders/$(oid)).data.uid == request.auth.uid;
+      }
+
+      match /roles/{uid} {
+        allow create, update: if request.auth != null && request.auth.uid == uid && pro(rid)
+          && request.resource.data.keys().hasOnly(['pid', 'createdAt'])
+          && request.resource.data.pid is string
+          && exists(/databases/$(database)/documents/restaurants/$(rid)/staff/$(request.resource.data.pid));
+        allow get: if request.auth != null && (request.auth.uid == uid || isStaff(rid));
+        allow delete: if request.auth != null && (request.auth.uid == uid || isStaff(rid));
       }
     }
   }
