@@ -246,6 +246,12 @@ body.navopen #scrim { display: block; }
 .nv .lk.nw, .svc .lockb.nwb { background: #2f9e44; color: #fff; animation: nwpulse 2s ease-in-out infinite; }
 @keyframes nwpulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12); } }
 @media (prefers-reduced-motion: reduce) { .nv .lk.nw, .svc .lockb.nwb { animation: none; } }
+#bnav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; display: flex; background: var(--bar); color: var(--on-bar); border-top: 1px solid rgba(255,255,255,.18); padding: 4px 4px calc(4px + env(safe-area-inset-bottom, 0px)); box-shadow: 0 -6px 20px rgba(0,0,0,.18); }
+#bnav button, #bnav a { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-height: 52px; border: 0; border-radius: 12px; background: transparent; color: inherit; font: inherit; font-size: .7rem; font-weight: 700; text-decoration: none; cursor: pointer; }
+#bnav svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+#bnav [aria-current="page"] { background: var(--saffron); color: var(--on-saffron); }
+@media (max-width: 899px) { #app:not([hidden]) .mainCol { padding-bottom: 76px; } }
+@media (min-width: 900px) { #bnav { display: none !important; } }
 #menuBtn { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; }
 #menuBtn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
 @media (min-width: 900px) {
@@ -301,6 +307,7 @@ body.mgr .cat-head [data-act="editcat"], body.mgr #addCat { display: none; }
 <div id="app" hidden>
   <div id="scrim"></div>
   <aside id="side" aria-label="Menu panel navigation"></aside>
+  <nav id="bnav" aria-label="Quick navigation"></nav>
   <div class="mainCol">
   <header class="top">
     <div class="wrap">
@@ -838,6 +845,22 @@ function drawNav() {
   });
   $("side").innerHTML = h;
 }
+function drawBnav() {
+  var pick = ["home", "menu", "feedback"], h = "";
+  pick.forEach(function (id) {
+    var n = NAV.filter(function (x) { return x.id === id; })[0];
+    if (!n || !navOk(n)) return;
+    h += '<button type="button" data-bn="' + id + '"' + (curPane === id ? ' aria-current="page"' : "") + ">" + svgI(id) + esc(n.label) + "</button>";
+  });
+  var pl = $("posLink");
+  if (pl && !pl.hidden) h += '<a href="' + esc(pl.getAttribute("href") || "pos.html") + '" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="' + ICON.ordering + '"/></svg>Orders</a>';
+  h += '<button type="button" data-bn="__more"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>More</button>';
+  $("bnav").innerHTML = h;
+}
+$("bnav").addEventListener("click", function (e) {
+  var b = e.target.closest("[data-bn]"); if (!b) return;
+  if (b.dataset.bn === "__more") document.body.classList.toggle("navopen"); else showPane(b.dataset.bn);
+});
 function showPane(id) {
   var n = NAV.filter(function (x) { return x.id === id; })[0];
   if (id === "__pro") id = proStatus(restaurant || {}).on ? "staff" : "pro";
@@ -852,7 +875,7 @@ function showPane(id) {
 }
 function applyPane() {
   Array.prototype.forEach.call(document.querySelectorAll("[data-pane]"), function (el) { el.classList.toggle("po", el.dataset.pane !== curPane); });
-  drawNav();
+  drawNav(); drawBnav();
 }
 $("side").addEventListener("click", function (e) { var b = e.target.closest("[data-nav]"); if (b) showPane(b.dataset.nav); });
 $("menuBtn").addEventListener("click", function () { document.body.classList.toggle("navopen"); });

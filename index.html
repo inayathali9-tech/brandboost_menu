@@ -779,7 +779,7 @@ function drawMenu() {
       .filter(function (it) { return !q || (String(it.n) + " " + String(it.d || "")).toLowerCase().indexOf(q) >= 0; })
       .sort(function (a, b) { return (a.order || 0) - (b.order || 0); });
     if (!items.length) return;
-    tabs += '<button type="button" class="tab" data-id="' + esc(cat.id) + '">' + esc(cat.name) + "</button>";
+    tabs += (tabs ? "" : '<button type="button" class="tab" data-id="__all">All</button>') + '<button type="button" class="tab" data-id="' + esc(cat.id) + '">' + esc(cat.name) + "</button>";
     html += '<section class="sec" id="sec-' + esc(cat.id) + '" data-id="' + esc(cat.id) + '">' +
       '<div class="sec-head rv"><h2>' + esc(cat.name) + '</h2><span class="count">' + items.length + (items.length === 1 ? " dish" : " dishes") + "</span></div>" +
       (cat.blurb && !q ? '<p class="blurb">' + esc(cat.blurb) + "</p>" : "") +
@@ -789,7 +789,8 @@ function drawMenu() {
   });
   menuEl.innerHTML = html || '<p class="blurb" style="padding-top:28px">' + (q ? "No dishes match your search." : "The menu is being updated. Please check back soon.") + "</p>";
   tabsEl.innerHTML = tabs;
-  setActive(tabsEl.firstElementChild ? tabsEl.firstElementChild.dataset.id : null);
+  if (catFilter && !document.getElementById("sec-" + catFilter)) catFilter = null;
+  applyFilter();
   watch();
   reveal();
 }
@@ -1308,6 +1309,11 @@ function render(data) {
   renderLinks(data.links);
 }
 
+var catFilter = null;   // null = show every category; otherwise only that category id (done in the browser, no extra reads)
+function applyFilter() {
+  Array.prototype.forEach.call(menuEl.children, function (s) { s.hidden = !!(catFilter && s.dataset.id !== catFilter); });
+  setActive(catFilter || "__all");
+}
 function setActive(id) {
   Array.prototype.forEach.call(tabsEl.children, function (b) {
     var on = b.dataset.id === id;
@@ -1326,9 +1332,10 @@ function watch() {
 tabsEl.addEventListener("click", function (e) {
   var b = e.target.closest(".tab");
   if (!b) return;
-  var sec = document.getElementById("sec-" + b.dataset.id);
-  if (sec) sec.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
-  setActive(b.dataset.id);
+  catFilter = b.dataset.id === "__all" ? null : b.dataset.id;
+  applyFilter();
+  var first = catFilter ? document.getElementById("sec-" + catFilter) : menuEl.firstElementChild;
+  if (first) first.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
 });
 
 function note(msg, done) {
