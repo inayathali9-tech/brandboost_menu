@@ -542,6 +542,16 @@ body.cartOn footer .wrap { padding-bottom: 150px; }
   .cartbar::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,.3) 50%, transparent 70%); background-size: 250% 100%; animation: cartSheen 4s linear infinite; pointer-events: none; }
   @keyframes cartSheen { from { background-position: 150% 0; } to { background-position: -100% 0; } }
 }
+/* Audit fixes: 44 px targets, 11 px text, no endless loops */
+.tab { min-height: 44px; }
+.loyBtn, #loyBtn { min-height: 44px; }
+.tag { font-size: .6875rem; }
+@media (prefers-reduced-motion: no-preference) {
+  .addb:not(:active) { animation: none; }
+  .cartbar::before { animation: none; display: none; }
+  .cartbar .go { animation: none; }
+}
+@media (prefers-reduced-transparency: reduce) { .cartbar, .tabs-bar { -webkit-backdrop-filter: none; backdrop-filter: none; } }
 </style>
 </head>
 <body>
