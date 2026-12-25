@@ -274,7 +274,7 @@ export function summarize(list) {
       out.paid++; out.sales += total; d.paid++; d.sales += total;
       out.hours[istHour(t)].sales += total;
       var tb = tbl[o.table || "-"] || (tbl[o.table || "-"] = { table: o.table || "-", orders: 0, sales: 0 }); tb.orders++; tb.sales += total;
-      (o.items || []).forEach(function (l) { var k = l.n || "?", x = dish[k] || (dish[k] = { n: k, q: 0, sales: 0 }); x.q += Number(l.q) || 0; x.sales += (Number(l.q) || 0) * (Number(l.v) || 0); });
+      (o.items || []).filter(Boolean).forEach(function (l) { var k = l.n || "?", x = dish[k] || (dish[k] = { n: k, q: 0, sales: 0 }); x.q += Number(l.q) || 0; x.sales += (Number(l.q) || 0) * (Number(l.v) || 0); });
     } else out.open++;
     out.hours[istHour(t)].orders++;
     if (o.by) { var sx = stf[o.by] || (stf[o.by] = { by: o.by, orders: 0, sales: 0 }); sx.orders++; if (st === "done") sx.sales += total; }
@@ -339,7 +339,7 @@ export function dishInsights(orders, items) {
   var sold = {};
   (orders || []).forEach(function (o) {
     if (o.status === "cancelled") return;
-    (o.items || []).forEach(function (l) { sold[l.id || l.n] = (sold[l.id || l.n] || 0) + (Number(l.q) || 0); });
+    (o.items || []).filter(Boolean).forEach(function (l) { sold[l.id || l.n] = (sold[l.id || l.n] || 0) + (Number(l.q) || 0); });
   });
   var rows = (items || []).map(function (it) { return { id: it.id, n: it.n, q: sold[it.id] || sold[it.n] || 0, sold: !!it.sold }; });
   var top = rows.filter(function (r) { return r.q > 0; }).sort(function (a, b) { return b.q - a.q; });
