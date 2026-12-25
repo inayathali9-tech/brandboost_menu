@@ -601,7 +601,7 @@ function subscribe() {
       if (c.type === "added") { var d = c.doc.data(); if (d.status === "new" && d.source === "customer" && tableAllowed(d.table)) fresh++; }
     });
     firstOrders = false;
-    ordersAll = s.docs.map(function (d) { var o = d.data(); o.id = d.id; return o; });
+    ordersAll = s.docs.map(function (d) { var o = d.data(); o.id = d.id; o.items = cleanLines(o.items); return o; });
     orders = ordersAll.filter(function (o) { return tableAllowed(o.table); });
     ready.o = true; denied = false;
     if (fresh) { beep("order"); alertHidden(fresh === 1 ? "New order!" : fresh + " new orders!"); toast(fresh === 1 ? "New order!" : fresh + " new orders!"); }
@@ -766,12 +766,24 @@ function draw() {
     : "Loyalty stamps are switched off. Turn them on in your menu panel.";
 }
 
-function priceMismatch(o) {
-  return (o.items || []).some(function (l) {
-    var it = items.filter(function (x) { return x.id === l.id; })[0];
-    if (!it) return false;
-    return !(it.p || []).some(function (p) { return Number(p.v) === Number(l.v) && (p.l || "") === (l.l || ""); });
+// Order lines come from the customer's phone, so never trust their type: text stays text, numbers stay numbers.
+function cleanLines(list) {
+  function text(v) { return typeof v === "string" ? v.slice(0, 80) : ""; }
+  return (Array.isArray(list) ? list : []).map(function (l) {
+    l = l || {};
+    return { id: text(l.id), n: text(l.n), l: text(l.l), v: typeof l.v === "number" && isFinite(l.v) ? l.v : 0, q: typeof l.q === "number" && isFinite(l.q) ? l.q : 0 };
   });
+}
+function priceMismatch(o) {
+  var sum = 0, bad = false;
+  (o.items || []).forEach(function (l) {
+    sum += l.q * l.v;
+    if (!(l.q >= 1 && l.q === Math.floor(l.q))) bad = true;
+    if (!items.length) return;   // menu not loaded: dishes cannot be compared
+    var it = items.filter(function (x) { return x.id === l.id; })[0];
+    if (!it || it.n !== l.n || !(it.p || []).some(function (p) { return Number(p.v) === l.v && (p.l || "") === l.l; })) bad = true;
+  });
+  return bad || !(Math.abs(sum - Number(o.total)) < 0.01);
 }
 // Pro: orders waiting too long (new over 8 min, preparing over 25 min)
 var LATE = { "new": 8, preparing: 25 }, lateSeen = {};
@@ -798,7 +810,7 @@ function orderHTML(o) {
     (who ? '<p class="muted">' + who + "</p>" : "") +
     "<ul>" + lines + "</ul>" +
     (o.note ? '<p class="nt">Note: ' + esc(o.note) + "</p>" : "") +
-    (priceMismatch(o) ? '<p class="warn">A price here differs from the current menu. Check before collecting.</p>' : "") +
+    (priceMismatch(o) ? '<p class="warn">This order does not match the menu (dish, price or total). Check before collecting.</p>' : "") +
     "<footer><b>" + rupees(o.total) + "</b>" + (end ? '<span class="muted">' + end + "</span>" : "") + acts + (kit ? "" : '<button class="btn small ghost" data-a="print">Print</button>') + "</footer></article>";
 }
 function lateCheck() {

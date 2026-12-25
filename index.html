@@ -1072,11 +1072,25 @@ async function placeOrder() {
   try {
     if (!F || !F.authMod) F = await start({ auth: true });
     if (!F.auth.currentUser) await F.authMod.signInAnonymously(F.auth);
-    var fs = F.fs, ref = fs.doc(fs.collection(F.db, "restaurants", RID, "orders"));
+    var fs = F.fs, col = fs.collection(F.db, "restaurants", RID, "orders");
+    var sig = JSON.stringify([F.auth.currentUser.uid, TABLE, phone, lines]), prev = null;
+    try { prev = JSON.parse(load("pend:" + RID) || "null"); } catch (x) { prev = null; }
+    var again = !!(prev && prev.sig === sig && Date.now() - prev.t < 10 * 60000);
+    var ref = again ? fs.doc(col, prev.id) : fs.doc(col);
+    store("pend:" + RID, JSON.stringify({ id: ref.id, sig: sig, t: again ? prev.t : Date.now() }));
     var data = { uid: F.auth.currentUser.uid, table: TABLE, name: $("cnm").value.trim().slice(0, 40), phone: phone, note: $("cnt").value.trim().slice(0, 200), items: lines, total: total, status: "new", source: "customer", paid: false, stamped: false, createdAt: fs.serverTimestamp() };
     if (D.tableCodes) data.code = code;
     if (D.pro && $("cof") && $("cof").checked) { data.offers = true; store("of:" + RID, "1"); } else if ($("cof")) store("of:" + RID, "0");
-    await Promise.race([fs.setDoc(ref, data), new Promise(function (_, rej) { setTimeout(function () { rej({ code: "unavailable" }); }, 15000); })]);
+    var send = fs.setDoc(ref, data).catch(async function (err) {
+      // On a retry the first try may already have arrived. The database then refuses the second write.
+      if (again && err && err.code === "permission-denied") {
+        var had = await fs.getDocFromServer(ref).then(function (s) { return s.exists(); }, function () { return false; });
+        if (had) return;
+      }
+      throw err;
+    });
+    await Promise.race([send, new Promise(function (_, rej) { setTimeout(function () { rej({ code: "unavailable" }); }, 15000); })]);
+    store("pend:" + RID, null);
     store("ph:" + RID, phone); store("nm:" + RID, data.name);
     if (D.tableCodes) sstore("tc:" + RID + ":" + TABLE, code);
     pushPing("order", ref.id);
@@ -1397,11 +1411,11 @@ function notFound() {
   note("We could not find this menu. Please check the link or scan the QR code again.", true);
 }
 
-// Each phone keeps the last menu it saw. Within 5 days it does not ask the database at all,
-// which saves the free daily limit. After that it fetches once (no live listener).
+// Each phone keeps the last menu it saw and shows it at once. Within 10 minutes it does not ask the database at all,
+// which saves the free daily limit. After that it fetches once (no live listener), so prices and sold-out stay current.
 // If the database cannot be reached, the saved menu is shown instead of an error.
 // Add &fresh=1 to a link to skip the saved copy (the admin "View menu" button does).
-var TTL = 5 * 24 * 3600 * 1000;   // a phone keeps the saved menu for 5 days: reopening or refreshing costs 0 database reads
+var TTL = 10 * 60 * 1000;   // reopening within 10 minutes costs 0 database reads; after that the menu is checked again
 var CKEY = "menu:" + RID;
 var FRESH = /[?&]fresh=1(&|$)/.test(location.search);
 function readCache() {
