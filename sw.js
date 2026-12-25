@@ -5,7 +5,7 @@ self.addEventListener("push", function (e) {
   var d = {};
   try { d = e.data ? e.data.json() : {}; } catch (x) { d = { title: "New alert", body: "Open the POS" }; }
   e.waitUntil(self.registration.showNotification(d.title || "Brand Boost POS", {
-    body: d.body || "", tag: d.tag || "bb", renotify: true, requireInteraction: true,
+    body: d.body || "", icon: new URL("icon-192.png", self.registration.scope).href, tag: d.tag || "bb", renotify: true, requireInteraction: true,
     vibrate: [400, 200, 400, 200, 400], data: { url: d.url || "pos.html" }
   }));
 });

@@ -141,7 +141,7 @@ export async function readyPush(env, body, now) {
   const s = await fb.get("restaurants/" + rid + "/orderpush/" + id);
   if (!s || !s.endpoint) return { sent: 0, why: "no subscription" };
   await fb.markPushed(op, "readyPushed");
-  const payload = JSON.stringify({ title: "Your order is ready", body: "#" + id.slice(-4).toUpperCase() + (o.table ? " · " + o.table : "") + " · " + ((rest && rest.name) || "our cafe"), tag: "ready" + id, url: "index.html?r=" + rid + (o.table ? "&t=" + encodeURIComponent(o.table.replace(/^Table\s*/i, "")) : "") });
+  const payload = JSON.stringify({ title: "Your order is ready", body: "#" + id.slice(-4).toUpperCase() + (o.table ? " · " + o.table : "") + " · " + ((rest && rest.name) || "our cafe") + "\nMenu by Brand Boost Studio", tag: "ready" + id, url: "index.html?r=" + rid + (o.table ? "&t=" + encodeURIComponent(o.table.replace(/^Table\s*/i, "")) : "") });
   let sent = 0;
   try {
     const r = await fetch(s.endpoint, { method: "POST", headers: { Authorization: await vapidHeader(s.endpoint, readJson(env.VAPID_JWK, "VAPID_JWK"), now), "Content-Encoding": "aes128gcm", "Content-Type": "application/octet-stream", TTL: "600", Urgency: "high" }, body: await encryptPayload(payload, s.p256dh, s.auth) });
